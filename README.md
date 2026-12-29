@@ -99,7 +99,8 @@ https://blue18black.github.io/mister-bomber/
 | `js/characters.js`、`models/` | キャラクターの一覧と動き、その形 |
 | `js/models.js` | 爆弾・箱・アイテムの形 |
 | `js/view.js` | 3D の表示 |
-| `js/input.js`、`js/sound.js` | 操作と効果音 |
+| `js/input.js`、`js/sound.js` | 操作と音 |
+| `sounds/`、`js/sounds.js` | 効果音の mp3 と、それを1つにまとめたもの |
 | `js/menu.js`、`js/show.js` | タイトルから対戦までの画面と、その後ろの絵 |
 | `js/main.js` | 対戦の進行 |
 | `js/online.js`、`js/sync.js`、`js/net.js` | オンラインの部屋と進行、試合中の同期、通信 |
@@ -108,6 +109,7 @@ https://blue18black.github.io/mister-bomber/
 
 ```
 node --test                      自動テスト
+node tools/pack-sounds.js        効果音をまとめ直す
 node tests/tournament.js 60      コンピューター同士を、組み合わせごとに60試合
 ```
 
@@ -115,6 +117,8 @@ node tests/tournament.js 60      コンピューター同士を、組み合わ�
 
 オンラインの通信には [PeerJS](https://peerjs.com/)（MIT ライセンス）を使っています。
 
-音楽は `music/` の mp3 です（Gemini で作った曲から、使う所だけを切り出したもの）。曲を差し替えるときは、同じ名前で置き、`js/sound.js` の `LOOP` にくり返しの始まりと終わりの秒を書きます。曲は、その場面を一度遊ぶと端末に残り、電波がなくても流れます。効果音はコードで作っています。
+音楽は `music/` の mp3 です（Gemini で作った曲から、使う所だけを切り出したもの）。曲を差し替えるときは、同じ名前で置き、`js/sound.js` の `LOOP` にくり返しの始まりと終わりの秒を書きます。曲は、その場面を一度遊ぶと端末に残り、電波がなくても流れます。
+
+効果音は `sounds/` の mp3 です。差し替えるときは、同じ名前で置いてから `node tools/pack-sounds.js` を動かします（`js/sounds.js` が作り直されます）。音ごとの大きさは、`js/sound.js` の `LEVEL` で変えます。
 
 真ん中に出る大きい文字は、[Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One)（SIL Open Font License 1.1）から、使う文字だけを抜いた `fonts/title.woff2` です。`js/main.js` と `js/menu.js` で大きく出す言葉を変えるときは、この中にない文字だけ別の字体になります。

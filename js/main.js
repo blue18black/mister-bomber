@@ -112,8 +112,8 @@
     if (note) { const p = document.createElement('p'); p.textContent = note; b.append(p); }
   }
 
-  const SOUND = { warp: 'warp', lift: 'lift', throw: 'throw', punch: 'punch', hop: 'hop', land: 'place', stun: 'stun', sick: 'sick', place: 'place', explode: 'explode', item: 'item', kick: 'kick', die: 'die', wall: 'wall' };
-  function show(events) { view.drama = true; view.handle(s, events); for (const e of events) if (SOUND[e.type]) MB.sound.play(SOUND[e.type]); }
+  const SOUND = { warp: 'warp', lift: 'lift', throw: 'throw', punch: 'punch', hop: 'hop', land: 'place', stun: 'stun', sick: 'sick', place: 'place', explode: 'explode', break: 'crack', burn: 'burn', spill: 'spill', swing: 'swing', item: 'item', kick: 'kick', die: 'die', wall: 'wall' };
+  function show(events) { view.drama = true; view.handle(s, events); const hit = events.some(e => e.type === 'punch'); /* 当たったパンチは、空振りの音を重ねない */ for (const e of events) if (SOUND[e.type] && !(hit && e.type === 'swing')) MB.sound.play(SOUND[e.type]); }
   function tick() {
     s.players.forEach((p, i) => { if (ais[i]) MB.ai.control(ais[i], s, p); else if (p.alive) MB.input.apply(p); });
     R.step(s); if (s.events.length) { show(s.events); s.events.length = 0; }

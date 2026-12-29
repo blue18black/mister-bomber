@@ -33,7 +33,7 @@
     /** app = { set, save(), room, view, begin(), help(), touch, enter() } */
     constructor(app) {
       this.app = app; this.root = $('menu'); this.name = ''; this.back = null; this.readyAt = 0; this.turn = 0;
-      this.root.addEventListener('click', e => { if (performance.now() < this.readyAt) { e.stopPropagation(); e.preventDefault(); return; } const b = e.target.closest('button'); if (b && !b.disabled && !b.adjust) MB.sound.play('ui'); }, true); // 開いた直後の押し間違いは無視する
+      this.root.addEventListener('click', e => { if (performance.now() < this.readyAt) { e.stopPropagation(); e.preventDefault(); return; } const b = e.target.closest('button'); if (b && !b.disabled && !b.adjust) MB.sound.play(b.classList.contains('back') ? 'back' : 'ui'); }, true); // 開いた直後の押し間違いは無視する
       this.root.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('button'); if (b && usable(b) && b !== document.activeElement && !this.typing) b.focus({ preventScroll: true }); });
     }
     get set() { return this.app.set; }
@@ -137,7 +137,7 @@
     /* ---- キーボード: 矢印か WASD で、押した向きの一番近いボタンへ ---- */
     key(e) {
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === 'Escape') { if (this.back) { MB.sound.play('ui'); this.back(); } return; }
+      if (e.code === 'Escape') { if (this.back) { MB.sound.play('back'); this.back(); } return; }
       if (this.typing && !['ArrowUp', 'ArrowDown'].includes(e.code)) return;
       const dir = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }[e.code]; if (!dir) { if (e.code === 'Enter' && !this.root.contains(document.activeElement)) { e.preventDefault(); [...this.root.querySelectorAll('button')].find(usable)?.focus(); } return; }
       e.preventDefault(); const all = [...this.root.querySelectorAll('button, input')].filter(usable), now = document.activeElement; if (!all.includes(now)) { all[0]?.focus(); return; }
