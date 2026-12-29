@@ -84,7 +84,7 @@
     /** 使うキャラを読む。返すのは、読めたかどうかの並び */
     const need = ids => Promise.all(ids.map(id => chars[id].load()));
     for (const { id } of MB.characters.INFO) {
-      chars[id] = MB.characters.create(THREE, id, cfg.characters[id] || `models/${id}.js`, location.protocol === 'file:' ? '' : faceOf(id)); // index.html を直接開いたときは、絵を3Dの中では使えない
+      chars[id] = MB.characters.create(THREE, id, cfg.characters[id] || `models/${id}.js`);
       chars[id].root.visible = false; stage.add(chars[id].root);
     }
     const actors = [], BIG = 1.4, HELD = 1.95; // BIG: 上から見る盤面で見分けやすいように、対戦中は大きくする。HELD: 持ち上げた爆弾は、頭の上
@@ -97,7 +97,7 @@
       for (const a of actors) { a.ch.root.visible = false; tintOf(a.ch, 0); if (a.tag) { stage.remove(a.tag); a.tag.free(); } }
       actors.length = 0; flames = []; smoke = []; last = null; zoom(1); sig = ''; had = s.items.slice(); burnt = []; drop = {};
       s.players.forEach((p, i) => {
-        const info = MB.characters.INFO.find(c => c.id === roster[i].char), ch = chars[info.id]; ch.load();
+        const info = MB.characters.INFO.find(c => c.id === roster[i].char), ch = chars[info.id]; ch.load(); ch.hold(true);
         ch.root.visible = true; ch.root.scale.setScalar(BIG); ch.set('idle');
         ch.carry = false;
         const a = { ch, yaw: 0, pop: 1, tag: roster[i].label ? label(THREE, roster[i].label, info.color) : null, gone: 0 };
@@ -280,7 +280,7 @@
     for (const k of R.ITEMS) { const grp = new THREE.Group(); parts[KEY[k]].forEach(p => grp.add(new THREE.Mesh(p.geometry, p.material))); pics.items[k] = picture(grp, [0, 3.2, 4.6], [0, 0.36, 0], 11); }
 
     const show = MB.show.create(THREE, parts, chars, light), menu = (dt, w, h) => { const key = 'menu' + [w, h, ratio]; if (size !== key) { size = key; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); } show.frame(renderer, dt, w, h); };
-    return { need, show, menu, THREE, renderer, scene, camera, stage, chars, actors, reset, handle, frame, fit, setRatio, get ratio() { return ratio; }, set drama(on) { drama = on; }, get last() { return last ? (last.t < HOLD ? 'slow' : 'go') : ''; }, pics };
+    return { need, ready: id => chars[id].ready, show, menu, THREE, renderer, scene, camera, stage, chars, actors, reset, handle, frame, fit, setRatio, get ratio() { return ratio; }, set drama(on) { drama = on; }, get last() { return last ? (last.t < HOLD ? 'slow' : 'go') : ''; }, pics };
   }
 
   function rounded(THREE, w, r) {

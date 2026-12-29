@@ -34,6 +34,22 @@
 
   /* ---- 対戦 ---- */
   let order = [];
+  /* ---- 読みこみ画面 ---- */
+  const TIPS = ['爆風が別の爆弾に当たると、つられて爆発する', '残り50秒になると、外側から壁が落ちてくる。影に注意', 'ドクロの病気は、さわった相手にもうつせる', 'やられた人が取ったアイテムは、ステージに散らばる', 'キックがあれば、爆弾に向かって歩くとけってすべらせる', 'パンチで、目の前の爆弾を3マス先へなぐり飛ばせる', 'グローブがあれば、爆弾を持ち上げて投げられる', 'こおりのステージでは、逆を押すと早く止まる', 'ワープの床は、真ん中の色と同じ色の床につながる', 'トンネルに入ると、人も爆弾も見えなくなる'];
+  // 数字・ゲージ・火花は、いつも同じ値(shown)で動かす。読みこみが一気に進んでも、とばさずに追いつかせる。full は、画面の上で右端に着いたとき
+  let shown = 0, target = 0, arrive; const full = new Promise(ok => { arrive = ok; }), gauge = p => { target = p; };
+  requestAnimationFrame(function step(t) {
+    const el = $('loading'); if (!el) return; const dt = Math.min(0.05, (t - (step.t || t)) / 1000); step.t = t; shown = Math.min(target, shown + dt * 1.5);
+    el.style.setProperty('--p', shown.toFixed(4)); el.querySelector('b').textContent = Math.floor(shown * 100) + '%'; if (shown >= 1) arrive(); else requestAnimationFrame(step);
+  });
+  $('loading').querySelector('p').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  /** 全員のキャラと、はじめに使う曲を読む。回線が遅いときは20秒で切り上げてタイトルを出し、残りは裏で続ける(対戦中は休む)。通信量を減らす設定の端末では、選んでいるキャラだけ読む */
+  function load() {
+    const left = [set.p1, ...INFO.map(c => c.id).filter(id => id !== set.p1)], rest = ms => new Promise(ok => setTimeout(ok, ms)); if (navigator.connection?.saveData) left.length = 1;
+    const all = left.length + 2; let done = 0; const tick = () => gauge(0.1 + 0.9 * ++done / all); gauge(0.1); // はじめの1割は、プログラムの分
+    const lane = async () => { while (left.length) { if (body.dataset.mode === 'play') { await rest(500); continue; } await view.need([left.shift()]); tick(); await rest(0); } };
+    return Promise.race([Promise.all([...['title', 'menu'].map(async n => { await MB.sound.ahead(n); tick(); }), lane(), lane(), lane(), lane()]), rest(20000)]);
+  }
   /** ひとりの相手を決めて、先に読んでおく */
   function warm() { order = INFO.map(c => [Math.random(), c.id]).sort((a, b) => a[0] - b[0]).map(a => a[1]).filter(id => id !== set.p1); view.need([set.p1, ...order.slice(0, 3)]); }
   /** still: まだ始めてよいか。読んでいる間に画面をもどったら、始めない */
@@ -171,11 +187,12 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden && !net) pause(true); });
     MB.online.pump(() => { if (net && net.q && room.isHost) net.step(0.033, () => 0); });
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
+    await load(); gauge(1); await full; const wait = ms => new Promise(ok => setTimeout(ok, ms)); await wait(250); $('loading').classList.add('boom'); await wait(450); // ゲージが伸びきって、火花が爆弾に触れてから爆発させる
     const code = new URLSearchParams(location.search).get('room'); // さそうリンクから来た
     if (/^\d{6}$/.test(code || '')) menu.invited(code); else menu.title();
     requestAnimationFrame(loop);
   };
-  MB.failed = e => { const d = document.createElement('div'); d.id = 'fail'; d.textContent = '3Dの部品を読みこめませんでした。インターネットにつながっているかを確かめて、ページを開き直してください。(' + (e && e.message) + ')'; body.append(d); };
+  MB.failed = e => { $('loading')?.remove(); const d = document.createElement('div'); d.id = 'fail'; d.textContent = '3Dの部品を読みこめませんでした。インターネットにつながっているかを確かめて、ページを開き直してください。(' + (e && e.message) + ')'; body.append(d); };
   // 自動の確かめ用。画面の遊び方には使わない
   MB.debug = { get state() { return { s, phase, wins, roster, paused, page: menu.name }; }, get net() { return net; }, get room() { return room; }, get menu() { return menu; }, set, begin, stage(o) { Object.assign(s, o); } };
 })(window);

@@ -69,8 +69,7 @@
   const bytes = n => fetch(url(n)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
   // タイトルとキャラ選択の曲は、押したらすぐ鳴るように、すぐ流せる形まで先に用意しておく(音を出す許可がなくても、ここまではできる)
   const early = {}, Off = g.OfflineAudioContext || g.webkitOfflineAudioContext;
-  const ahead = n => { if (kept.has(n)) return null; const p = early[n] = bytes(n).then(b => new Off(2, 1, 44100).decodeAudioData(b)); return p.catch(() => { delete early[n]; }); };
-  if (!FILE && Off && vol.bgm) addEventListener('load', async () => { await ahead('title'); ahead('menu'); });
+  const fetchEarly = n => { if (kept.has(n)) return null; const p = early[n] = bytes(n).then(b => new Off(2, 1, 44100).decodeAudioData(b)); return p.catch(() => { delete early[n]; }); };
   function load(n) {
     let p = kept.get(n); kept.delete(n);
     if (!p) { p = early[n] || bytes(n).then(b => ac.decodeAudioData(b)); delete early[n]; p.catch(() => { if (kept.get(n) === p) kept.delete(n); }); } // 読めなくても、音楽なしで遊べる
@@ -88,6 +87,8 @@
   const last = {};
   MB.sound = {
     wake,
+    /** 曲を先に用意する。読みこみ画面で使う */
+    ahead: n => !FILE && Off && vol.bgm ? fetchEarly(n) : null,
     /** 曲を変える(空なら止める)。next: このあと使う曲。先に読んでおく */
     music(n, next) { if (n !== song) { stop(); song = n; start(); } if (next && ac && !FILE && vol.bgm) load(next).catch(() => {}); },
     get song() { return now ? now.n : ''; },

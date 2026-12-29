@@ -105,10 +105,13 @@
     const low = Math.min(...all.map(p => p[0])), back = []; for (let i = 1; i <= N; i++) if (all[i][0] < low + 0.03) back.push((all[i - 1][1] - all[i][1]) * N / clip.duration); back.sort((a, b) => a - b); return back[back.length >> 1] || 0;
   }
 
-  /* 使う側から見た形。読みこむ前でも同じように使え、その間は face(顔の絵)を立てておく */
-  function create(THREE, id, url, face) {
+  /* 使う側から見た形。読みこむ前でも同じように使え、その間は何も出さない。対戦に間に合わなかったときだけ、hold(true) で単色の人形を立てる */
+  function create(THREE, id, url) {
     const root = new THREE.Group(), ch = { id, root, carry: false, ready: false }; let m = null, name = 'idle', base = '', shot = '', left = 0, loading = null, stand = null, feet = 0;
-    if (face) { const map = new THREE.TextureLoader().load(face); map.colorSpace = THREE.SRGBColorSpace; stand = new THREE.Sprite(new THREE.SpriteMaterial({ map })); stand.position.y = 0.75; stand.scale.setScalar(1.1); root.add(stand); }
+    ch.hold = on => {
+      if (on && !stand && !ch.ready) { const mat = new THREE.MeshStandardMaterial({ color: INFO.find(c => c.id === id).color, roughness: 0.8 }), body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.5, 6, 20), mat), head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 24, 16), mat); body.position.y = 0.49; head.position.y = 1.2; body.castShadow = head.castShadow = true; stand = new THREE.Group(); stand.add(body, head); root.add(stand); ch.mats = null; ch.k = undefined; }
+      if (stand) stand.visible = on;
+    };
     const once = n => { if (!m || !m.has(n) || name === 'lose') return; shot = n; left = m.long[n]; m.play(1, n, true); if (name === 'idle') m.play(0, n, true); };
     ch.set = n => { if (n !== name) { name = n; if (n !== 'walk' && n !== 'idle') left = 0; } };
     ch.place = () => once('place'); ch.punch = () => once('punch');
@@ -126,7 +129,7 @@
       const bb = new THREE.Box3().setFromObject(model, true), high = bb.max.y - bb.min.y; if (high < 1.2 || high > 2) { const k = 1.5 / high; model.scale.multiplyScalar(k); model.position.multiplyScalar(k); model.position.y -= bb.min.y * k; } // 決まりの大きさでないものだけ、高さで合わせる
       model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
       feet = footSpeed(THREE, model, clips); m = motions(THREE, model, clips); base = name; m.play(0, base); m.play(1, base); m.step(0, 1);
-      if (stand) { root.remove(stand); stand.material.map.dispose(); stand.material.dispose(); stand = null; } root.add(model); ch.mats = null; ch.k = undefined; ch.ready = true; return true;
+      if (stand) { root.remove(stand); stand.children.forEach(o => { o.geometry.dispose(); o.material.dispose(); }); stand = null; } root.add(model); ch.mats = null; ch.k = undefined; ch.ready = true; return true;
     }).catch(e => { console.warn(`キャラを読めませんでした(${id})`, e); loading = null; return false; }));
     return ch;
   }

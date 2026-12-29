@@ -25,7 +25,7 @@
       const wide = !!document.querySelector('#menu.solo'), now = what + ids.join() + wide; if (now === key) return; fill = wide; key = now; const fresh = cast.join() !== ids.join() || kind !== what; kind = what; cast = ids; size = '';
       clearTimeout(wait); wait = setTimeout(() => cast.forEach(id => chars[id].load()), what === 'pick' ? 150 : 0); // つぎつぎに見ている間は、読まない
       if (fresh) spin = 0; // だれを選んでも、正面から回り始める
-      if (fresh) for (const id in chars) { const r = chars[id].root, i = ids.indexOf(id); scene.add(r); r.visible = i >= 0; r.scale.setScalar(1); r.rotation.set(0, 0, 0); chars[id].carry = false; chars[id].set(what !== 'pick' && i % 3 === 0 ? 'win' : 'idle'); }
+      if (fresh) for (const id in chars) { const r = chars[id].root, i = ids.indexOf(id); scene.add(r); r.visible = i >= 0; r.scale.setScalar(1); r.rotation.set(0, 0, 0); chars[id].carry = false; chars[id].hold(false); chars[id].set(what !== 'pick' && i % 3 === 0 ? 'win' : 'idle'); }
     }
     let size = '';
     function place(w, h) {
@@ -40,7 +40,7 @@
       camera.aspect = w / h; camera.clearViewOffset(); const up = pick ? 0.16 : 0.13; camera.position.set(0, mid + d * Math.sin(up), d * Math.cos(up) + 0.6); camera.lookAt(0, mid, 0.6); camera.far = d + 40; camera.near = Math.max(0.5, d - 12);
       camera.setViewOffset(w, h, (0.5 - at[0]) * w, (0.5 - at[1]) * h, w, h);
     }
-    function frame(renderer, dt, w, h) { if (kind === 'art') return; place(w, h); for (const id of cast) chars[id].update(dt, 0); if (kind === 'pick') chars[cast[0]].root.rotation.y = 0.1 + (spin += dt * 0.7); renderer.render(scene, camera); }
+    function frame(renderer, dt, w, h) { if (kind === 'art') return; place(w, h); for (const id of cast) chars[id].update(dt, 0); if (kind === 'pick') chars[cast[0]].root.rotation.y = 0.1 + (chars[cast[0]].ready ? spin += dt * 0.7 : 0); /* 出てきたときに、正面から回り始める */ renderer.render(scene, camera); }
     /** 対戦へもどるとき */
     const leave = () => { key = ''; cast = []; kind = ''; };
     return { look, frame, leave };
