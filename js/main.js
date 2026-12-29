@@ -6,7 +6,7 @@
   const TOUCH = matchMedia('(pointer: coarse)').matches;
   if (TOUCH) body.classList.add('touch');
 
-  const set = { name: '', p1: 'owabi', cpu: '3', fill: '1', level: 'normal', goal: '2', stage: 'random' }, OK = { p1: INFO.map(c => c.id), cpu: ['1', '2', '3'], fill: ['0', '1'], level: ['weak', 'normal', 'strong'], goal: ['1', '2', '3', '5'], stage: ['random', ...R.STAGES.map(m => m.id)] };
+  const set = { name: '', p1: 'owabi', cpu: '3', fill: '1', level: 'normal', goal: '3', stage: 'random' }, OK = { p1: INFO.map(c => c.id), cpu: ['1', '2', '3'], fill: ['0', '1'], level: ['weak', 'normal', 'strong'], goal: ['1', '2', '3', '5'], stage: ['random', ...R.STAGES.map(m => m.id)] };
   const save = () => { try { localStorage.setItem('mrbomber-set', JSON.stringify(set)); } catch { /* 保存できない設定でも遊べる */ } };
   try { const old = JSON.parse(localStorage.getItem('mrbomber-set') || '{}'); for (const k in OK) if (OK[k].includes(old[k])) set[k] = old[k]; if (typeof old.name === 'string') set.name = old.name; } catch { /* 同上 */ }
 
