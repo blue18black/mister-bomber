@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>キャラクターの確認</title>
+<style>html,body{margin:0;height:100%;background:#cfd6da;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script src="js/characters.js"></script></head><body>
+<script type="module">
+// ?sheet=turn(前・横・後ろ) / pose(動き) / game(ゲームの角度) / なし(動かして見る)
+import * as THREE from 'three';
+const sheet = new URLSearchParams(location.search).get('sheet') || 'live';
+const C = MB.characters, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setPixelRatio(Math.min(2, devicePixelRatio)); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.append(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd6da);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 1.9));
+const sun = new THREE.DirectionalLight(0xfff4e2, 2.1); sun.position.set(-3, 6, 5); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.normalBias = .02; scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0xc3cbcf, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const gap = 1.45, chars = C.INFO.map((c, i) => { const m = C.create(THREE, c.id); m.root.position.x = (i - 1.5) * gap; scene.add(m.root); return m; });
+window.CH = chars; window.THREE = THREE;
+const rows = { turn: [['idle', .5, 0, 0], ['idle', .5, 0, Math.PI / 2], ['idle', .5, 0, Math.PI]],
+  pose: [['walk', 0, 1.4, .6], ['walk', 0, 1.4, 1.57], ['place', .12, 0, .6], ['lose', 2, 0, .4], ['win', .8, 0, 0]] }[sheet];
+function shot(x, y, w, h, el, wide) {
+  const cam = new THREE.PerspectiveCamera(16, w / h, .1, 60), hh = wide / (w / h);
+  const d = hh / 2 / Math.tan(8 * Math.PI / 180), e = el * Math.PI / 180;
+  cam.position.set(0, .98 + Math.sin(e) * d, Math.cos(e) * d); cam.lookAt(0, .98, 0);
+  r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.setScissorTest(true); r.render(scene, cam);
+}
+function draw() {
+  const W = innerWidth, H = innerHeight; r.setSize(W, H);
+  if (sheet === 'game') { chars.forEach((c, i) => { c.root.rotation.y = [0, 1.57, 3.14, -1.57][i]; c.still('walk', 0, 1.2); }); shot(0, 0, W, H, 58, 6); return; }
+  rows.forEach(([n, t, p, ry], i) => { chars.forEach(c => { c.still(n, t, p); c.root.rotation.y = ry; });
+    const h = H / rows.length; shot(0, H - h * (i + 1), W, h, 9, 6.1); });
+}
+if (sheet !== 'live') { draw(); addEventListener('resize', draw); }
+else {
+  const names = ['idle', 'walk', 'place', 'walk', 'win', 'lose']; let last = 0, rot = 0, drag = false;
+  addEventListener('pointerdown', () => drag = true); addEventListener('pointerup', () => drag = false);
+  addEventListener('pointermove', e => { if (drag) rot += e.movementX * .01; });
+  r.setAnimationLoop(ms => { const s = ms / 1000, dt = Math.min(.05, s - last); last = s; const n = names[Math.floor(s / 2) % names.length];
+    chars.forEach(c => { if (n === 'place') { if (c.last !== n) c.place(); c.set('idle'); } else c.set(n); c.last = n; c.update(dt, n === 'walk' ? dt * 3 : 0); c.root.rotation.y = rot; });
+    r.setSize(innerWidth, innerHeight); shot(0, 0, innerWidth, innerHeight, 12, Math.max(6.1, 2.6 * innerWidth / innerHeight)); });
+}
+window.READY = true;
+</script></body></html>

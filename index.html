@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ミスターボンバー</title>
+<meta name="description" content="爆弾で箱をこわし、最後の1人をめざす3Dアクション。1人でも、1台で2人でも。ブラウザですぐ遊べます。">
+<meta name="theme-color" content="#7f9c9b">
+<meta property="og:type" content="website"><meta property="og:site_name" content="ミスターボンバー"><meta property="og:locale" content="ja_JP"><meta property="og:url" content="https://blue18black.github.io/Bomberman/">
+<meta property="og:title" content="ミスターボンバー"><meta property="og:description" content="爆弾で箱をこわし、最後の1人をめざす3Dアクション。1人でも、1台で2人でも。ブラウザですぐ遊べます。">
+<meta property="og:image" content="https://blue18black.github.io/Bomberman/images/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/app/192.png"><link rel="apple-touch-icon" href="images/app/apple.png"><link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ミスターボンバー">
+<style>html{background:#7f9c9b}</style>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="ゲームのステージ"></canvas>
+<div id="app">
+  <div id="stage"><div id="banner" role="status" aria-live="polite"></div></div>
+
+  <section id="menu" aria-label="遊び方をえらぶ">
+    <h1 id="logo">ミスターボンバー</h1>
+    <div id="form">
+      <div class="row" data-key="mode"><span>人数</span><div class="seg"><button data-v="1">1人</button><button data-v="2">2人</button></div></div>
+      <div class="row faces" data-key="p1"><span id="p1name">キャラ</span><div class="seg"></div></div>
+      <div class="row faces" data-key="p2"><span>2P</span><div class="seg"></div></div>
+      <div class="row" data-key="cpu"><span>コンピューター</span><div class="seg"><button data-v="0">0人</button><button data-v="1">1人</button><button data-v="2">2人</button><button data-v="3">3人</button></div></div>
+      <div class="row" data-key="level"><span>強さ</span><div class="seg"><button data-v="weak">弱い</button><button data-v="normal">ふつう</button><button data-v="strong">強い</button></div></div>
+      <div class="row" data-key="goal"><span>先取</span><div class="seg"><button data-v="1">1本</button><button data-v="2">2本</button><button data-v="3">3本</button><button data-v="5">5本</button></div></div>
+    </div>
+    <div id="startrow"><button id="start" class="main">はじめる</button><button class="help">アイテム説明</button></div>
+    <p id="keys"></p>
+  </section>
+
+  <div id="players"></div>
+  <div id="top">
+    <div id="clock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 8v5l3 2M9 2h6"/></svg><b>2:00</b></div>
+    <div id="trays"></div>
+    <div id="tools">
+      <button id="mute" aria-label="音を消す"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="cross" d="M16.5 9.5l5 5m0-5l-5 5"/></svg></button>
+      <button id="pause" aria-label="一時停止"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    </div>
+  </div>
+  <div id="after"><button id="again" class="main"></button><button class="help">アイテム説明</button><button id="home">タイトルへ</button></div>
+  <div id="guide"></div>
+  <div id="pad" aria-label="移動"><svg viewBox="-100 -100 200 200" aria-hidden="true">
+    <path class="cross" d="M-32-84q0-12 12-12h40q12 0 12 12v52h52q12 0 12 12v40q0 12-12 12h-52v52q0 12-12 12h-40q-12 0-12-12v-52h-52q-12 0-12-12v-40q0-12 12-12h52z"/>
+    <path data-d="0" d="M52-16l24 16-24 16z"/><path data-d="1" d="M-52-16l-24 16 24 16z"/><path data-d="2" d="M-16 52l16 24 16-24z"/><path data-d="3" d="M-16-52l16-24 16 24z"/></svg></div>
+  <div id="bombzone"><button id="act" aria-label="パンチ・キックを止める"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 30q0-15 17-15t18 14q1 11-6 15v5H22v-6q-8-3-8-13z"/><path class="cut" d="M15 33q9 3 13-3M22 50h21"/></svg></button><button id="bomb" aria-label="爆弾を置く"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="29" cy="38" r="17"/><path d="M38 20l6 6 4-4-6-6z"/><path class="line" d="M45 19q4-7 11-4"/></svg></button></div>
+</div>
+<dialog id="items" aria-labelledby="itemsname"><h2 id="itemsname">アイテム説明</h2><ul></ul><button id="itemsclose" class="main">とじる</button></dialog>
+<script src="js/config.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/characters.js"></script>
+<script src="js/models.js"></script>
+<script src="js/view.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/input.js"></script>
+<script src="js/main.js"></script>
+<script type="module">
+// three.js だけは外から読む。読めなかったときは、理由を画面に出す
+import('three').then(MB.start).catch(e => { console.error(e); MB.failed(e); });
+</script>
+<script>
+/* 全画面とダウンロード（画面には何も出さない）。スマホで、最初に画面を押したときと、始めるボタンを押したときに全画面にする。
+   LINE などのアプリの中で開いた画面では、表示が乱れることがあるので使わない。iPhone の Safari は対応していないことがある */
+if (!/\bLine\/|FBAN|FBAV|Instagram|Twitter|; wv\)/i.test(navigator.userAgent) && document.documentElement.requestFullscreen && matchMedia('(pointer:coarse)').matches) {
+  let first = true;
+  addEventListener('click', e => { if (document.fullscreenElement || matchMedia('(display-mode:fullscreen)').matches || !first && !e.target.closest?.('#start,#again')) return; first = false; document.documentElement.requestFullscreen({ navigationUI:'hide' }).catch(() => {}); }, true);
+}
+if ('serviceWorker' in navigator && isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).catch(e => console.warn('ダウンロードの準備ができませんでした', e));
+</script>
+</body>
+</html>
