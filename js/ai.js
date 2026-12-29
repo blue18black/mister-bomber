@@ -19,17 +19,24 @@
   // けられてすべっている爆弾が、止まる(または爆発する)マス
   function restOf(s, b) {
     let i = cellOf(b);
-    for (let far = b.t * C.kickSpeed; b.d >= 0 && far >= 1; far--) { const n = nb[i][b.d]; if (n < 0 || s.tiles[n] || s.items[n] || s.bombs.some(o => o !== b && cellOf(o) === n)) break; i = n; }
+    for (let far = b.t * C.kickSpeed; b.d >= 0 && far >= 1; far--) { if (s.pads && s.pads[i] >= 0 && i !== cellOf(b)) { const j = R.exitOf(s, i, b); if (j >= 0) i = j; } const n = nb[i][b.d]; if (n < 0 || s.tiles[n] || s.items[n] || s.bombs.some(o => o !== b && cellOf(o) === n)) break; i = n; }
+    return i;
+  }
+
+  // 帯に乗った爆弾が、爆発するときにいるマス
+  function carried(s, i, t) {
+    if (s.belt) for (let far = t * C.beltSpeed; far >= 0.5 && s.belt[i] >= 0; far--) { const n = nb[i][s.belt[i]]; if (s.tiles[n] || s.items[n]) break; i = n; }
     return i;
   }
 
   /* 各マスが、今から何秒後〜何秒後に燃えるか。つられる爆発も入れる。extra は「もし置いたら」の爆弾 */
   function danger(s, extra, know) {
     const from = new Float32Array(N).fill(Infinity), to = new Float32Array(N).fill(-1);
-    const list = s.bombs.filter(b => !know || know(b)).map(b => ({ i: restOf(s, b), t: b.t, power: b.power }));
-    for (const b of s.air) list.push({ i: R.landing(b.fly), t: b.t + 0.3, power: b.power });
+    const list = s.bombs.filter(b => !know || know(b)).map(b => ({ i: carried(s, restOf(s, b), b.t), t: b.t, power: b.power }));
+    for (const b of s.air) list.push({ i: carried(s, R.landing(b.fly), b.t), t: b.t + 0.3, power: b.power });
     if (extra) list.push(extra);
     for (const b of list) b.cells = reach(s, b.i % W, Math.floor(b.i / W), b.power, true); // アイテムや燃えかけの箱は、なくなるかもしれないので盾と考えない
+    if (s.belt) for (const b of list) if (s.belt[b.i] >= 0) for (const d of [s.belt[b.i], s.belt[b.i] ^ 1]) { const n = nb[b.i][d]; if (!s.tiles[n]) b.cells = b.cells.concat(reach(s, n % W, Math.floor(n / W), b.power, true)); } // 帯の上は、1マスずれるかもしれない
     for (let again = true; again;) {
       again = false;
       for (const b of list) for (const c of b.cells) for (const o of list) if (o.i === c.i && o.t > b.t) { o.t = b.t; again = true; }
@@ -42,7 +49,7 @@
   /* 時間を考えた道さがし。燃えている間にそのマスへいる道は通らない */
   function explore(s, p, start, dg, margin, extra, delay, avoid) {
     const time = new Float32Array(N).fill(Infinity), prev = new Int16Array(N).fill(-1), order = [];
-    const step = 1 / speedOf(p), solid = new Uint8Array(N);
+    const speed = speedOf(p), solid = new Uint8Array(N), belt = s.belt, push = (i, d) => belt[i] === d ? 1 : belt[i] === (d ^ 1) ? -1 : 0;
     for (const b of s.bombs) solid[cellOf(b)] = 1;
     if (extra) solid[extra.i] = 1;
     if (avoid) for (let i = 0; i < N; i++) if (s.items[i] === 'skull') solid[i] = 1; // ドクロは、逃げるとき以外はよける
@@ -50,18 +57,26 @@
     for (let q = 0; q < order.length; q++) {
       const a = order[q];
       for (let d = 0; d < 4; d++) {
-        const b = nb[a][d];
+        let b = nb[a][d];
         if (b < 0 || time[b] < Infinity || s.tiles[b] || solid[b]) continue;
+        const step = 1 / (belt ? speed + (push(a, d) + push(b, d)) * C.beltSpeed / 2 : speed);
         const enter = time[a] + step * 0.5, leave = time[a] + step * 1.5;
         if (enter < dg.to[b] + margin && leave > dg.from[b] - margin) continue;
         if (enter < dg.to[a] && enter > dg.from[a] - margin * 0.5) continue; // 出る前に今のマスが燃える
         if (s.t + leave > s.crush[b] - 0.15) continue;
-        time[b] = time[a] + step; prev[b] = a; order.push(b);
+        time[b] = time[a] + step; prev[b] = a;
+        if (s.pads && s.pads[b] >= 0) { // ワープ床: 歩いて乗ると、別の床に出る
+          const to = R.exitOf(s, b); if (to < 0 || time[to] < Infinity || solid[to]) continue;
+          if (leave + step > dg.from[to] - margin && enter < dg.to[to] + margin) { time[b] = Infinity; continue; }
+          prev[to] = b; time[to] = time[b]; b = to;
+        }
+        order.push(b);
       }
     }
     return { time, prev, order };
   }
-  const calm = (s, i, dg, hold) => dg.from[i] === Infinity && s.crush[i] - s.t > hold;
+  const still = (s, i) => !(s.belt && s.belt[i] >= 0); // 帯の上は流されるので、とどまる所にはしない
+  const calm = (s, i, dg, hold) => still(s, i) && dg.from[i] === Infinity && s.crush[i] - s.t > hold;
   function path(ex, goal) { const out = []; for (let i = goal; i >= 0; i = ex.prev[i]) out.push(i); return out.reverse(); }
 
   /* i に爆弾を置いても逃げ切れるか。逃げ先のマスを返す(なければ -1) */
@@ -96,7 +111,7 @@
     if (!safe) {
       let best = -1, bv = -Infinity;
       for (const c of ex.order) {
-        if (dg.from[c] < Infinity) continue;
+        if (dg.from[c] < Infinity || !still(s, c)) continue;
         const life = Math.min(12, s.crush[c] - s.t);
         if (life < 0.8) continue;
         let exits = 0; for (let d = 0; d < 4; d++) { const b = nb[c][d]; if (b >= 0 && ex.time[b] < Infinity) exits++; }
@@ -131,6 +146,7 @@
       let soft = 0, hit = 0;
       for (const k of reach(s, c % W, Math.floor(c / W), powerOf(p))) { if (k.soft && !s.burning[k.i]) soft++; if (foeCells.includes(k.i)) hit++; }
       bomb = Math.min(3, soft) * 1.7 + hit * (closing ? 3 + 2 * attack : 0.9 + 2.6 * attack);
+      if (s.pads && s.pads[c] >= 0) { spots.push({ c, v: v - 1, bomb: 0, far, score: (v - 1) / (1 + far * 0.16) }); continue; } // ワープ床には置けないので、長居しない
       // 終盤は、直接当たらなくても、相手のとなりをふさぐ爆弾を置く
       if (!hit && heat) for (const k of reach(s, c % W, Math.floor(c / W), powerOf(p))) if (foeCells.some(f => nb[f].includes(k.i))) { bomb += heat * 2.6; break; }
       // 箱がへってきたら、相手に近づく
@@ -160,7 +176,7 @@
 
     // 上から順に、「そこで爆弾を置くなら逃げ切れるか」を確かめて決める
     for (const q of spots.slice(0, L.look)) {
-      const wantBomb = canBomb && q.bomb > 1.2 && !s.items[q.c];
+      const wantBomb = canBomb && q.bomb > 1.2 && !s.items[q.c] && !(s.pads && s.pads[q.c] >= 0);
       if (wantBomb) {
         const e = escape(s, p, q.c, powerOf(p), L.margin, know);
         if (e.cell < 0 || (L.trap && e.room < 2 && q.bomb < 6 && crowd(s, p, q.c))) { if (q.v < 1) continue; }
@@ -211,7 +227,7 @@
       const dg = danger(s, null, b => b.owner === p.id || s.t - b.born > ai.L.react), st = 1 / speedOf(p);
       const bad = q => dg.from[q] < st * 1.6 + 0.05 && dg.to[q] > 0;
       if (bad(next) && !bad(here)) { ai.wait = Math.min(ai.wait, 0.05); centre(p, here); return; }
-      const d = nb[here].indexOf(next);
+      const d = nb[here].indexOf(next); if (d < 0) { centre(p, here); return; } // ワープ床の真ん中へ
       if (s.tiles[next] || (R.bombAt(s, next) && !R.bombAt(s, next).pass[p.id])) { ai.wait = 0; centre(p, here); return; }
       p.dirs = [d];
       return;
@@ -226,7 +242,7 @@
   // マスの真ん中に立つ。着いていれば true
   function centre(p, here) {
     const x = here % W - p.x, y = Math.floor(here / W) - p.y, e = speedOf(p) * R.DT;
-    if (Math.abs(x) > e) p.dirs = [x > 0 ? 0 : 1]; else if (Math.abs(y) > e) p.dirs = [y > 0 ? 2 : 3]; else return true;
+    if (Math.abs(x) > e) p.dirs = [x > 0 ? 0 : 1]; else if (Math.abs(y) > e) p.dirs = [y > 0 ? 2 : 3]; else { if (p.slip > 0) p.dirs = [p.slipD ^ 1]; return true; } // 氷では、逆を押して止まる
     return false;
   }
 

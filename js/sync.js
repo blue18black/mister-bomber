@@ -72,7 +72,7 @@
   }
 
   // 先読みの時点で出してよいもの。ほかは、主が決めてから出す
-  const EARLY = new Set(['place', 'swing', 'kick', 'lift', 'throw', 'punch', 'hop', 'land', 'explode', 'break', 'burn', 'item', 'wall']);
+  const EARLY = new Set(['place', 'swing', 'kick', 'lift', 'throw', 'punch', 'hop', 'land', 'explode', 'break', 'burn', 'item', 'wall', 'warp']);
   class Guest {
     constructor(s, round, my) {
       this.conf = s; this.round = round & 255; this.my = my; this.n = s.players.length; this.at = 0; this.tick = 0; this.got = 0; this.lead = 6; this.margin = null;

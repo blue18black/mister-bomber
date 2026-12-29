@@ -4,7 +4,7 @@ const NAME = 'mrbomber', STORE = NAME + '-2';
 // 中身が変わらない外の部品(3Dと文字)。残してあれば、そのまま使う
 const FIXED = /^https:\/\/(cdn\.jsdelivr\.net\/npm\/three@|fonts\.gstatic\.com\/)/, OUTSIDE = /^https:\/\/fonts\.googleapis\.com\//;
 const THREE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/'; // index.html の importmap と同じ版にする
-const CORE = ['./', 'css/style.css', 'fonts/title.woff2', 'js/config.js', 'js/rules.js', 'js/ai.js', 'js/characters.js', 'js/models.js', 'js/show.js', 'js/view.js', 'js/sound.js', 'js/input.js', 'js/net.js', 'js/sync.js', 'js/online.js', 'js/menu.js', 'js/vendor/peerjs.min.js', 'js/main.js', 'manifest.webmanifest', 'images/logo.webp', 'images/title.webp', 'images/title-square.webp', 'images/title-tall.webp', 'images/app/192.png',
+const CORE = ['./', 'css/style.css', 'fonts/title.woff2', 'js/config.js', 'js/rules.js', 'js/ai.js', 'js/characters.js', 'js/models.js', 'js/show.js', 'js/stage3d.js', 'js/view.js', 'js/sound.js', 'js/input.js', 'js/net.js', 'js/sync.js', 'js/online.js', 'js/menu.js', 'js/vendor/peerjs.min.js', 'js/main.js', 'manifest.webmanifest', 'images/logo.webp', 'images/title.webp', 'images/title-square.webp', 'images/title-tall.webp', 'images/app/192.png',
   ...['build/three.module.min'].map((f) => `${THREE}${f}.js`)];
 
 const keyOf = (href) => { const u = new URL(href, self.registration.scope); return u.origin === location.origin ? u.origin + u.pathname : u.href; }; // ?v= などが付いていても、同じファイル

@@ -6,7 +6,7 @@
   const TOUCH = matchMedia('(pointer: coarse)').matches;
   if (TOUCH) body.classList.add('touch');
 
-  const set = { name: '', p1: 'mister', cpu: '3', fill: '1', level: 'normal', goal: '2' }, OK = { p1: INFO.map(c => c.id), cpu: ['1', '2', '3'], fill: ['0', '1'], level: ['weak', 'normal', 'strong'], goal: ['1', '2', '3', '5'] };
+  const set = { name: '', p1: 'mister', cpu: '3', fill: '1', level: 'normal', goal: '2', stage: 'random' }, OK = { p1: INFO.map(c => c.id), cpu: ['1', '2', '3'], fill: ['0', '1'], level: ['weak', 'normal', 'strong'], goal: ['1', '2', '3', '5'], stage: ['random', ...R.STAGES.map(m => m.id)] };
   const save = () => { try { localStorage.setItem('mrbomber-set', JSON.stringify(set)); } catch { /* 保存できない設定でも遊べる */ } };
   try { const old = JSON.parse(localStorage.getItem('mrbomber-set') || '{}'); for (const k in OK) if (OK[k].includes(old[k])) set[k] = old[k]; if (typeof old.name === 'string') set.name = old.name; } catch { /* 同上 */ }
 
@@ -17,7 +17,7 @@
   const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> E（パンチなど）<br><b>一時停止</b> P';
   /* 対戦からメニューへ移る */
   function enter() {
-    if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear(); MB.sound.music('title');
+    if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear();
   }
 
   /* ---- アイテム説明(タイトルと一時停止から開く) ---- */
@@ -34,16 +34,16 @@
 
   /* ---- 対戦 ---- */
   function begin() {
-    const rest = INFO.map(c => c.id).filter(id => id !== set.p1); net = null;
+    const rest = INFO.map(c => c.id).filter(id => id !== set.p1); net = null; s = null;
     prepare([{ char: set.p1, me: true, name: 'あなた', label: 'あなた' }, ...rest.slice(0, +set.cpu).map(c => ({ char: c, name: who(c).name }))], +set.goal); round();
   }
   function prepare(list, goal) { roster = list; roster.goal = goal; menu.close(); document.activeElement?.blur?.(); wins = roster.map(() => 0); body.dataset.mode = 'play'; body.classList.toggle('net', !!net); $('home').textContent = net ? '部屋を出る' : 'タイトルへ'; $('pause').setAttribute('aria-label', net ? 'メニュー' : '一時停止'); buildChips(); }
   function round() {
-    s = R.create({ count: roster.length, seed: seed() }); ais = roster.map(r => r.me ? null : MB.ai.create(set.level, seed())); ready();
+    s = R.create({ count: roster.length, seed: seed(), map: R.pickStage(set.stage, s && s.map, Math.random) }); ais = roster.map(r => r.me ? null : MB.ai.create(set.level, seed())); ready();
   }
   function ready() {
-    view.reset(s, roster); acc = 0; clock = 0; phase = 'ready'; MB.sound.music(''); hurry = false; if (!net) paused = false; body.classList.remove('finished'); body.classList.toggle('paused', paused); MB.input.clear(); $('again').textContent = 'つづける';
-    say(wins.some(Boolean) ? `${wins.reduce((a, b) => a + b, 0) + 1}本目\nよーい` : 'よーい'); MB.sound.play('ready'); hud();
+    view.reset(s, roster); acc = 0; clock = 0; phase = 'ready'; MB.sound.music('', s.map); hurry = false; if (!net) paused = false; body.classList.remove('finished'); body.classList.toggle('paused', paused); MB.input.clear(); $('again').textContent = 'つづける';
+    say(`${wins.some(Boolean) ? wins.reduce((a, b) => a + b, 0) + 1 + '本目 ' : ''}${R.stageOf(s.map).name}\nよーい`, false, 0, false, s.map === 'basic' ? '' : R.stageOf(s.map).text); MB.sound.play('ready'); hud();
   }
   /* オンライン: 部屋から呼ばれる */
   const app = {
@@ -81,14 +81,15 @@
   }
   /* 真ん中に大きく出す文字。改行の前は小さい行、後ろは大きい行。boom: 後ろに爆発の形を出す */
   let sayT = 0, now = ['', false, 0, false], kept = now;
-  function say(text, warn, time, boom) {
+  function say(text, warn, time, boom, note) {
     const b = $('banner'); now = [text, warn, time, boom]; sayT = time || 0; b.classList.toggle('on', !!text); if (!text) return;
     const rows = text.split('\n'); let n = 0;
     b.className = 'on' + (warn ? ' warn' : '') + (boom ? ' boom' : '');
     b.innerHTML = rows.map((row, k) => `<div class="${k < rows.length - 1 ? 'small' : 'big'}" style="--n:${[...row].length}">${[...row].map(c => `<span style="--i:${n++}">${c === ' ' ? '&nbsp;' : c}</span>`).join('')}</div>`).join('');
+    if (note) { const p = document.createElement('p'); p.textContent = note; b.append(p); }
   }
 
-  const SOUND = { lift: 'lift', throw: 'throw', punch: 'punch', hop: 'hop', land: 'place', stun: 'stun', sick: 'sick', place: 'place', explode: 'explode', item: 'item', kick: 'kick', die: 'die', wall: 'wall' };
+  const SOUND = { warp: 'warp', lift: 'lift', throw: 'throw', punch: 'punch', hop: 'hop', land: 'place', stun: 'stun', sick: 'sick', place: 'place', explode: 'explode', item: 'item', kick: 'kick', die: 'die', wall: 'wall' };
   function show(events) { view.drama = true; view.handle(s, events); for (const e of events) if (SOUND[e.type]) MB.sound.play(SOUND[e.type]); }
   function tick() {
     s.players.forEach((p, i) => { if (ais[i]) MB.ai.control(ais[i], s, p); else if (p.alive) MB.input.apply(p); });
@@ -97,19 +98,19 @@
   /* オンラインの1こま分の操作。メニューを開いている間は、動かさない */
   function read() { if (paused) return 0; const p = {}; MB.input.apply(p); return MB.sync.encode(p); }
   function finish() {
-    clock = 0; MB.sound.music('');
+    clock = 0;
     const w = s.winner;
     if (w >= 0) wins[w]++;
     const name = w < 0 ? '' : roster[w].name;
-    if (w >= 0 && wins[w] >= roster.goal) { phase = 'end'; if (paused) pause(false); say(`${name}の\n優勝！`, false, 0, true); MB.sound.play('win'); $('again').textContent = net ? '部屋にもどる' : 'もう一度'; body.classList.add('finished'); }
-    else { phase = 'result'; say(w < 0 ? (s.timeUp ? '時間切れ\n引き分け' : '引き分け') : `${name}の\n勝ち！`); MB.sound.play(w < 0 ? 'draw' : 'win'); }
+    if (w >= 0 && wins[w] >= roster.goal) { phase = 'end'; if (paused) pause(false); say(`${name}の\n優勝！`, false, 0, true); MB.sound.music('champion'); $('again').textContent = net ? '部屋にもどる' : 'もう一度'; body.classList.add('finished'); }
+    else { phase = 'result'; say(w < 0 ? (s.timeUp ? '時間切れ\n引き分け' : '引き分け') : `${name}の\n勝ち！`); MB.sound.music(w < 0 ? 'draw' : 'round'); }
     hud();
   }
   /* 一時停止。オンラインでは試合は止まらず、メニューが出るだけ */
   function pause(on) {
     if (on === paused || !['play', 'ready', 'result', 'end'].includes(phase) || (on && phase === 'end')) return;
     paused = on; body.classList.toggle('paused', on); MB.input.clear(); $('again').textContent = 'つづける'; $('pause').setAttribute('aria-pressed', on); if (net) return;
-    MB.sound.music(on || phase !== 'play' ? '' : 'battle', hurry); if (on) { kept = [now[0], now[1], sayT, now[3]]; say('一時停止'); } else say(...kept);
+    if (on || phase === 'play') MB.sound.music(on ? '' : hurry ? 'hurry' : s.map); if (on) { kept = [now[0], now[1], sayT, now[3]]; say('一時停止'); } else say(...kept);
   }
   const leave = () => { if (net) { room.leave(); menu.online(); } else menu.title(); };
 
@@ -127,13 +128,13 @@
     clock += dt; if (sayT && (sayT -= dt) <= 0) { sayT = 0; say(''); }
     let a = 1, go = clock > 1.3;
     if (net && net.q) { const o = net.step(dt, read); s = o.s; a = o.a; go = o.go; if (o.events.length) show(o.events); }
-    if (phase === 'ready') { if (go) { phase = 'play'; say('はじめ！', false, 0.8, true); MB.sound.play('go'); MB.sound.music('battle'); } }
+    if (phase === 'ready') { if (go) { phase = 'play'; say('はじめ！', false, 0.8, true); MB.sound.play('go'); MB.sound.music(s.map, 'hurry'); } }
     if (phase === 'play') {
       if (!net) { acc += dt; while (acc >= R.DT && !s.over) { acc -= R.DT; tick(); } a = s.over ? 1 : acc / R.DT; }
-      if (!s.over && !hurry && R.timeLeft(s) <= R.C.closeAt + 1.5) { hurry = true; say('壁が落ちてくる！', true, 2.4); MB.sound.play('hurry'); MB.sound.music('battle', true); }
+      if (!s.over && !hurry && R.timeLeft(s) <= R.C.closeAt + 1.5) { hurry = true; say('壁が落ちてくる！', true, 2.4); MB.sound.play('hurry'); MB.sound.music('hurry'); }
       hud(); if (s.over) { const now = view.last; if (now === 'go' && ending === 'slow') MB.sound.play('fly'); ending = now; if (!now) finish(); } // 決着の演出が終わってから、結果を出す
     }
-    if (phase === 'result' && clock > 3 && !net) round();
+    if (phase === 'result' && clock > 4 && !net) round();
     view.frame(s, a, dt, phase === 'ready' || (phase === 'play' && s.t < 2.5));
   }
 

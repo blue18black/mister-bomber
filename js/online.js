@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const MB = g.MB, R = MB.rules, S = MB.sync, INFO = MB.characters.INFO;
-  const VERSION = 1, MAX = 4, GOALS = ['1', '2', '3', '5'], LEVELS = ['weak', 'normal', 'strong'];
+  const VERSION = 2, MAX = 4, MAPS = ['random', ...R.STAGES.map(m => m.id)], GOALS = ['1', '2', '3', '5'], LEVELS = ['weak', 'normal', 'strong'];
   const ERRORS = {
     offline: 'つながりませんでした。インターネットの接続を確かめて、もう一度お試しください',
     nobody: 'その番号の部屋は見つかりませんでした。番号を確かめてください',
@@ -19,12 +19,12 @@
   class Match {
     constructor(room, plan) { this.room = room; this.link = room.link; Object.assign(this, plan); this.my = plan.slots.findIndex(p => p.id === room.my); this.q = null; this.r = 0; this.sent = 0; this.asked = new Map(); this.wins = plan.slots.map(() => 0); }
     begin(m) {
-      const s = R.create({ count: this.slots.length, seed: m.seed }); this.r = m.r; this.at = m.at; this.wins = m.wins.slice(); this.done = false;
+      const s = R.create({ count: this.slots.length, seed: m.seed, map: m.map }); this.r = m.r; this.at = m.at; this.wins = m.wins.slice(); this.done = false;
       this.q = this.link.isHost ? new S.Host(s, m.r, this.slots.map((p, i) => ({ id: p.id, me: i === this.my, ai: p.id === null ? MB.ai.create(this.level, seed()) : null }))) : new S.Guest(s, m.r, this.my);
       this.s = s; this.room.app.round(this);
     }
     next() { // 主だけ
-      if (this.over) return; const m = { k: 'round', r: this.room.count = (this.room.count || 0) + 1, seed: seed(), at: this.link.now() + 1700, wins: this.wins };
+      if (this.over) return; const m = { k: 'round', r: this.room.count = (this.room.count || 0) + 1, seed: seed(), map: R.pickStage(this.stage, this.s && this.s.map, Math.random), at: this.link.now() + 1700, wins: this.wins };
       this.link.send(m); this.begin(m);
     }
     /** 今の時刻まで進める。{ s: 出す状態, a: こまの間の割合, go: 始まったか, events } */
@@ -71,7 +71,7 @@
     /* ---- 作る・入る。途中で画面を離れたら(turn が進んだら)、つながっても使わない ---- */
     async create() {
       const turn = ++this.turn, link = await MB.Link.host(this._handlers()); if (turn !== this.turn) { link.close(); return false; }
-      const { fill, level, goal } = this.app.set; this.link = link; this.code = link.code; this.my = 0; this.racing = false; this.players = [Object.assign({ id: 0, wins: 0 }, this._me())]; this.set = { fill, level, goal }; return true;
+      const { fill, level, goal, stage } = this.app.set; this.link = link; this.code = link.code; this.my = 0; this.racing = false; this.players = [Object.assign({ id: 0, wins: 0 }, this._me())]; this.set = { fill, level, goal, stage }; return true;
     }
     async join(code) {
       const turn = ++this.turn, link = await MB.Link.join(code, this._handlers()); if (turn !== this.turn) { link.close(); return false; }
@@ -105,7 +105,7 @@
       if (!this.ready) return;
       const slots = this.players.map(p => ({ id: p.id, name: p.name, char: p.char }));
       if (this.set.fill === '1') for (const c of INFO) if (slots.length < MAX && !slots.some(p => p.char === c.id)) slots.push({ id: null, name: c.name, char: c.id });
-      this.racing = true; this._changed(); const plan = { slots, goal: +this.set.goal, level: this.set.level }; this.link.send(Object.assign({ k: 'match' }, plan)); this._match(plan); this.match.next();
+      this.racing = true; this._changed(); const plan = { slots, goal: +this.set.goal, level: this.set.level, stage: this.set.stage }; this.link.send(Object.assign({ k: 'match' }, plan)); this._match(plan); this.match.next();
     }
     ended(id) { const p = this.players.find(q => q.id === id); if (p) p.wins++; this.racing = false; this._changed(); }
     _fromPlayer(id, m) {
@@ -127,14 +127,14 @@
       const q = this.match;
       if (m.k === 'no') { if (this.refuse) this.refuse(new Error(Object.hasOwn(ERRORS, m.why) ? m.why : 'full')); }
       else if (m.k === 'room') {
-        if (!Array.isArray(m.players) || m.players.length > MAX || !m.players.every(p => p && Number.isInteger(p.id) && charOf(p.char)) || !m.players.some(p => p.id === m.you) || !m.set || !GOALS.includes(m.set.goal) || !LEVELS.includes(m.set.level)) return;
-        this.my = m.you; this.set = { fill: m.set.fill === '1' ? '1' : '0', level: m.set.level, goal: m.set.goal }; this.racing = m.racing === true; this.players = m.players.map(p => ({ id: p.id, name: cleanName(p.name), char: p.char, wins: int(p.wins, 0, 9999) ? p.wins : 0 }));
+        if (!Array.isArray(m.players) || m.players.length > MAX || !m.players.every(p => p && Number.isInteger(p.id) && charOf(p.char)) || !m.players.some(p => p.id === m.you) || !m.set || !GOALS.includes(m.set.goal) || !LEVELS.includes(m.set.level) || !MAPS.includes(m.set.stage)) return;
+        this.my = m.you; this.set = { fill: m.set.fill === '1' ? '1' : '0', level: m.set.level, goal: m.set.goal, stage: m.set.stage }; this.racing = m.racing === true; this.players = m.players.map(p => ({ id: p.id, name: cleanName(p.name), char: p.char, wins: int(p.wins, 0, 9999) ? p.wins : 0 }));
         if (this.welcome) this.welcome(); this.app.draw();
       } else if (m.k === 'match') {
         const s = m.slots; if (!Array.isArray(s) || s.length < 2 || s.length > MAX || !s.every(p => p && (p.id === null || Number.isInteger(p.id)) && charOf(p.char)) || new Set(s.map(p => p.char)).size !== s.length || !s.some(p => p.id === this.my) || !GOALS.includes('' + m.goal)) return;
         this._match({ slots: s.map(p => ({ id: p.id, name: cleanName(p.name), char: p.char })), goal: +m.goal, level: 'normal' });
       } else if (!q) return;
-      else if (m.k === 'round') { if (int(m.r, 1, 1e9) && int(m.seed, 0, 2 ** 31) && this._soon(m.at) && Array.isArray(m.wins) && m.wins.length === q.slots.length && m.wins.every(w => int(w, 0, 9))) q.begin(m); }
+      else if (m.k === 'round') { if (int(m.r, 1, 1e9) && int(m.seed, 0, 2 ** 31) && m.map !== 'random' && MAPS.includes(m.map) && this._soon(m.at) && Array.isArray(m.wins) && m.wins.length === q.slots.length && m.wins.every(w => int(w, 0, 9))) q.begin(m); }
       else if (m.k === 'at') { if (m.r === q.r && this._soon(m.at)) q.at = m.at; }
       else if (m.k === 'cpu') { if (int(m.i, 0, q.slots.length - 1) && m.i !== q.my) q.leave(m.i); }
       else if (m.k === 'full') { const o = m.o; if (q.q && m.r === q.r && int(m.t, 0, 1e5) && o && Array.isArray(o.players) && o.players.length === q.slots.length && o.tiles && o.tiles.length === q.q.conf.tiles.length) q.q.restore(m.t, o); }

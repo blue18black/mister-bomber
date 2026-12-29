@@ -4,7 +4,7 @@
   'use strict';
   const MB = g.MB, $ = id => document.getElementById(id);
   const LEVEL = { weak: 'よわい', normal: 'ふつう', strong: 'つよい' };
-  const GOALS = ['1', '2', '3', '5'];
+  const GOALS = ['1', '2', '3', '5'], MAPS = [{ id: 'random', name: 'おまかせ', text: '1本ごとに、違うステージになる' }, ...MB.rules.STAGES];
 
   /** 要素を作る。h('button.big', { onclick }, 子...)。文字は、必ず文字として入る */
   function h(tag, props = {}, ...children) {
@@ -28,7 +28,7 @@
     face(id) { return h('img', { src: this.app.view.pics.chars[id], alt: '', draggable: false }); }
 
     open(name, { title = '', sub = '', back = null, focus = null, wait = 0.15, look = ['art', []] }, ...body) {
-      this.app.enter(); this.name = this.root.className = name; this.app.view.show.look(...look); this.back = back; this.readyAt = performance.now() + wait * 1000;
+      this.app.enter(); MB.sound.music(name === 'title' || name === 'list modes' ? 'title' : 'menu', name === 'list modes' ? 'menu' : ''); this.name = this.root.className = name; this.app.view.show.look(...look); this.back = back; this.readyAt = performance.now() + wait * 1000;
       this.root.replaceChildren(...(back ? [h('header', {}, h('button.back', { onclick: () => back(), tabIndex: -1, ariaLabel: 'もどる' }), h('h1', {}, sub && h('small', {}, sub), title))] : []), h('main', {}, ...body),
         ...(back && !this.app.touch ? [h('footer', {}, ...[['矢印', 'えらぶ'], ['Enter', 'けってい'], ['Esc', 'もどる']].map(([k, t]) => h('span', {}, h('kbd', {}, k), t)))] : []));
       this.root.hidden = false; (focus || [...this.root.querySelectorAll('button')].find(usable))?.focus({ preventScroll: true });
@@ -56,16 +56,16 @@
       this.open('cars', { sub: online ? 'オンライン' : 'ひとりであそぶ', title: 'キャラをえらぶ', back, focus: tiles.find(t => t.dataset.id === start), look: ['pick', [start]] },
         h('div.grid', {}, tiles), h('aside', {}, name, h('p', {}, '見た目だけのちがいで、強さはみんな同じです'), h('button.go', { onclick: go, tabIndex: -1 }, 'けってい'))); pick(start);
     }
-    /* 横にならんだ中から1つえらぶ段。options は [値, 文字] */
-    choice(label, key, options) {
-      const list = options.map(([v, text]) => h('button.opt', { onclick: () => { this.set[key] = v; this.app.save(); mark(); } }, text)), mark = () => list.forEach((b, i) => b.setAttribute('aria-pressed', this.set[key] === options[i][0])); mark();
+    /* 横にならんだ中から1つえらぶ段。options は [値, 中身] */
+    choice(label, key, options, after) {
+      const list = options.map(([v, text]) => h('button.opt', { onclick: () => { this.set[key] = v; this.app.save(); mark(); if (after) after(); } }, ...[].concat(text))), mark = () => list.forEach((b, i) => b.setAttribute('aria-pressed', this.set[key] === options[i][0])); mark();
       return h(`div.choice.${key}`, {}, h('b', {}, label), h('div', {}, list));
     }
     /** キャラのつぎ。つよさとルールを決めて始める */
     solo() {
-      const go = h('button.go.start', { onclick: () => this.app.begin() }, 'はじめる');
+      const go = h('button.go.start', { onclick: () => this.app.begin() }, 'はじめる'), about = h('p.about', {}), tell = () => { about.textContent = MAPS.find(m => m.id === this.set.stage).text; }; tell();
       this.open('solo', { sub: 'ひとりであそぶ', title: 'つよさとルール', back: () => this.chars(), focus: go, look: ['pick', [this.set.p1]] },
-        h('div.sheet', {}, this.choice('つよさ', 'level', Object.entries(LEVEL)), this.choice('コンピューター', 'cpu', ['1', '2', '3'].map(v => [v, v + '人'])), this.choice('先取', 'goal', GOALS.map(v => [v, v + '本'])), go,
+        h('div.sheet', {}, this.choice('ステージ', 'stage', MAPS.map(m => [m.id, [MB.stage3d.thumb(m.id), h('span', {}, m.name)]]), tell), about, this.choice('つよさ', 'level', Object.entries(LEVEL)), this.choice('コンピューター', 'cpu', ['1', '2', '3'].map(v => [v, v + '人'])), this.choice('先取', 'goal', GOALS.map(v => [v, v + '本'])), go,
           h('p.keys', {}, this.app.touch ? '左のスライドパッドで移動、右の大きいボタンで爆弾、小さいボタンで技' : '移動: 矢印 / WASD  爆弾: スペース  技: E  一時停止: P')));
     }
 
@@ -109,7 +109,7 @@
       const others = MB.characters.INFO.map(c => c.id).filter(id => !R.players.some(p => p.char === id)), cast = [me.char, ...R.players.filter(p => p !== me).map(p => p.char), ...(cpu ? others : [])];
       this.open('room', { sub: 'オンライン', title: `部屋 ${R.code}`, back: () => { this.cancel(); this.online(); }, focus: R.ready ? start : invite, look: ['room', cast] },
         h('div.party', {}, list, h('div.pair', {}, invite, h('button.mychar', { onclick: () => this.chars() }, 'キャラをかえる'))),
-        h('div.plan', {}, h('div.pair', {}, rule('goal', '先取', `${S.goal}本`, () => next('goal', GOALS)), rule('fill', 'あいた席', cpu ? 'CPU' : 'なし', () => next('fill', ['1', '0'])), rule('level', 'CPUのつよさ', LEVEL[S.level], () => next('level', Object.keys(LEVEL)), !cpu)), start));
+        h('div.plan', {}, h('div.pair', {}, rule('stage', 'ステージ', MAPS.find(m => m.id === S.stage).name, () => next('stage', MAPS.map(m => m.id))), rule('goal', '先取', `${S.goal}本`, () => next('goal', GOALS)), rule('fill', 'あいた席', cpu ? 'CPU' : 'なし', () => next('fill', ['1', '0'])), rule('level', 'CPUのつよさ', LEVEL[S.level], () => next('level', Object.keys(LEVEL)), !cpu)), start));
     }
     /** 顔ぶれや設定が変わったとき。選んでいたボタンはそのまま */
     draw() {

@@ -23,6 +23,34 @@
     };
   }
 
+  /* ステージごとの色。floor: 床の2色  rim: まわりのわく  box: 箱  stone: 柱  back: 画面の背景 */
+  const THEME = {
+    basic: { floor: [0xc9c4a8, 0xd6d1b7], rim: [0x8a5a3a, 0xa87349], box: [0xa9713f, 0xc98f55, 0xb98049], stone: [0x6f7f94, 0x8e9db0], back: '#7f9c9b' },
+    belt: { floor: [0xa3a9ae, 0xb1b7bc], rim: [0x4a5260, 0x6b7584], box: [0xc06a28, 0xe39a45, 0xd08334], stone: [0x4f6a86, 0x7391ad], back: '#6d7a88' },
+    ice: { floor: [0xc2e2f0, 0xd8eff8], rim: [0x5c93b8, 0x93c6e0], box: [0x8a6a58, 0xf2f8fb, 0xcfe3ec], stone: [0x68a6cc, 0xa8d9ef], back: '#6fa3bf' },
+    warp: { floor: [0xaea3c4, 0xbcb2d0], rim: [0x46385f, 0x68568a], box: [0x9a6d45, 0xc4966a, 0xae7f55], stone: [0x64558a, 0x8b7ab2], back: '#5f5679' },
+    tunnel: { floor: [0x9dc277, 0xacce87], rim: [0x6b4f33, 0x8f6c47], box: [0xa9713f, 0xd19a5e, 0xb98049], stone: [0x7c8578, 0xa0a99a], back: '#6d9267' },
+    duel: { floor: [0xdcb67f, 0xe6c492], rim: [0x74302a, 0x9c4a3c], box: [0xa9713f, 0xc98f55, 0xb98049], stone: [0xa24f3d, 0xc9745b], back: '#a4705a' }
+  };
+  /* 箱と柱。形は同じで、色だけがステージごとに違う */
+  function blocks(THREE, id) {
+    const { Part } = MB.characters.kit(THREE), P = THEME[id], B = (w, h, d, r) => box(THREE, w, h, d, r), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), done = p => [{ geometry: p.mesh(mat).geometry, material: mat }];
+    const soft = new Part(); // 木の箱
+    soft.add(B(0.88, 0.78, 0.88, 0.05), P.box[0], [0, 0.39, 0]);
+    for (const s of [-1, 1]) {
+      soft.add(B(0.94, 0.12, 0.15, 0.03), P.box[1], [0, 0.76, s * 0.39]);
+      soft.add(B(0.15, 0.12, 0.66, 0.03), P.box[1], [s * 0.39, 0.757, 0]);
+      soft.add(B(0.14, 0.66, 0.07, 0.025), P.box[1], [s * 0.39, 0.37, 0.44]);
+    }
+    soft.add(B(0.68, 0.12, 0.05, 0.02), P.box[1], [0, 0.38, 0.445], [0, 0, 0.62]);
+    soft.add(B(0.94, 0.12, 0.07, 0.025), P.box[2], [0, 0.07, 0.44]);
+
+    const pillar = new Part(); // 石の柱
+    pillar.add(B(0.96, 0.7, 0.96, 0.07), P.stone[0], [0, 0.35, 0]);
+    pillar.add(B(0.84, 0.22, 0.84, 0.07), P.stone[1], [0, 0.76, 0]);
+    return { soft: done(soft), pillar: done(pillar) };
+  }
+
   function build(THREE) {
     const { Part } = MB.characters.kit(THREE), sh = shapes(THREE);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
@@ -35,20 +63,6 @@
     bomb.lathe([[0, 0], [0.12, 0], [0.125, 0.02], [0.125, 0.08], [0.105, 0.1], [0, 0.1]], 0xd9b45a, [0.09, 0.71, 0], [0, 0, -0.26], null, 18);
     const fuse = new THREE.CatmullRomCurve3([[0.11, 0.78, 0], [0.14, 0.87, 0], [0.21, 0.93, 0.01], [0.29, 0.93, 0.02]].map(p => new THREE.Vector3(...p)));
     bomb.add(new THREE.TubeGeometry(fuse, 10, 0.026, 7), 0xe9dcc0);
-
-    const soft = new Part(); // 木の箱
-    soft.add(B(0.88, 0.78, 0.88, 0.05), 0xa9713f, [0, 0.39, 0]);
-    for (const s of [-1, 1]) {
-      soft.add(B(0.94, 0.12, 0.15, 0.03), 0xc98f55, [0, 0.76, s * 0.39]);
-      soft.add(B(0.15, 0.12, 0.66, 0.03), 0xc98f55, [s * 0.39, 0.757, 0]);
-      soft.add(B(0.14, 0.66, 0.07, 0.025), 0xc98f55, [s * 0.39, 0.37, 0.44]);
-    }
-    soft.add(B(0.68, 0.12, 0.05, 0.02), 0xc98f55, [0, 0.38, 0.445], [0, 0, 0.62]);
-    soft.add(B(0.94, 0.12, 0.07, 0.025), 0xb98049, [0, 0.07, 0.44]);
-
-    const pillar = new Part(); // 石の柱
-    pillar.add(B(0.96, 0.7, 0.96, 0.07), 0x6f7f94, [0, 0.35, 0]);
-    pillar.add(B(0.84, 0.22, 0.84, 0.07), 0x8e9db0, [0, 0.76, 0]);
 
     const wall = new Part(); // 落ちてくる鉄の壁
     wall.add(B(0.98, 0.92, 0.98, 0.05), 0x4a4f5e, [0, 0.46, 0]);
@@ -77,7 +91,7 @@
       itemFull: item(0xc23b3b, (p, at, q) => { p.add(flat(sh.flame, 0.05), 0xffc93c, at(0, -0.03, 0.08), q, [1.35, 1.3, 1]); p.add(flat(sh.core, 0.05), 0xfff3c4, at(0, -0.06, 0.12), q, [1.35, 1.3, 1]); }),
       itemSkull: item(0x5a4a78, (p, at, q) => { p.ball([0.2, 0.175, 0.08], 0xffffff, at(0, 0.05, 0.1), q); p.add(B(0.2, 0.14, 0.11, 0.03), 0xffffff, at(0, -0.12, 0.1), q); for (const s of [-1, 1]) { p.ball([0.055, 0.06, 0.03], 0x2a2340, at(s * 0.08, 0.03, 0.17), q); p.add(B(0.018, 0.09, 0.03, 0.006), 0x2a2340, at(s * 0.035, -0.15, 0.15), q); } p.ball([0.022, 0.03, 0.02], 0x2a2340, at(0, -0.055, 0.175), q); })
     };
-    return Object.assign({ bomb: done(bomb), soft: done(soft), pillar: done(pillar), wall: done(wall) }, items);
+    return Object.assign({ bomb: done(bomb), wall: done(wall) }, blocks(THREE, 'basic'), items);
   }
 
   /* 同じ物をまとめて描く入れ物。begin → put を何回か → end */
@@ -125,5 +139,5 @@
     ch.set('idle'); return ch;
   }
 
-  MB.models = { box, build, Batch, loadProp, loadCharacter };
+  MB.models = { box, build, blocks, THEME, Batch, loadProp, loadCharacter };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -17,21 +17,11 @@
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 2, far: 30 }); scene.add(sun, sun.target);
     const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
 
-    /* 床と、まわりのわく */
-    const { Part } = MB.characters.kit(THREE), ground = new Part();
-    const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ground.add(quad, (x + y) % 2 ? 0xc9c4a8 : 0xd6d1b7, [x, 0, y]);
-    const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-    const floor = ground.mesh(matte); floor.castShadow = false; floor.receiveShadow = true; stage.add(floor);
-    const rim = new Part(), T = 0.5, rh = 0.44, q = (w, d, x, z) => { rim.add(M.box(THREE, w, rh, d, 0.08), 0x8a5a3a, [x, rh / 2 - 0.12, z]); rim.add(M.box(THREE, w - 0.14, 0.1, d - 0.14, 0.04), 0xa87349, [x, rh - 0.1, z]); };
-    q(W + 2 * T, T, CX, -0.5 - T / 2); q(W + 2 * T, T, CX, H - 0.5 + T / 2); q(T, H + 0.1, -0.5 - T / 2, CZ); q(T, H + 0.1, W - 0.5 + T / 2, CZ);
-    const tray = rim.mesh(matte); tray.receiveShadow = true; stage.add(tray);
-
     /* まとめて描く物 */
     const parts = M.build(THREE), warn = (n, e) => console.warn(`GLB を読めませんでした(${n})。コードで作った形を使います`, e);
     for (const n in cfg.props) if (cfg.props[n]) try { parts[n] = await M.loadProp(cfg.props[n]); } catch (e) { warn(n, e); }
     const N = W * H, batch = (p, max, s) => new M.Batch(THREE, stage, p, max, s);
-    const B = { soft: batch(parts.soft, N, 'both'), pillar: batch(parts.pillar, 40, 'both'), wall: batch(parts.wall, N, 'both'), bomb: batch(parts.bomb, 40) };
+    const B = { wall: batch(parts.wall, N, 'both'), bomb: batch(parts.bomb, 40) };
     const KEY = { bomb: 'itemBomb', fire: 'itemFire', speed: 'itemSpeed', kick: 'itemKick', punch: 'itemPunch', glove: 'itemGlove', full: 'itemFull', skull: 'itemSkull' }, itemB = {};
     for (const k of R.ITEMS) itemB[k] = batch(parts[KEY[k]], 30);
     const basic = o => new THREE.MeshBasicMaterial(o);
@@ -67,7 +57,7 @@
     })();
     // 燃えている箱: 赤 → 明るいだいだい → まだらに焼け落ちる。burn が進みぐあい(0〜1)
     const burn = new THREE.InstancedBufferAttribute(new Float32Array(N), 1);
-    const hot = batch(parts.soft.map(p => {
+    const makeHot = (group, soft) => new M.Batch(THREE, group, soft.map(p => {
       const material = p.material.clone(), geometry = p.geometry.clone(); geometry.setAttribute('burn', burn);
       if (material.emissive) material.onBeforeCompile = q => {
         q.vertexShader = 'attribute float burn; varying float vB; varying vec3 vP;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = burn; vP = position;');
@@ -76,6 +66,9 @@
       };
       return { geometry, material };
     }), N, false);
+    // ステージは、はじめて使うときに作る
+    const themes = {}, own = { soft: cfg.props.soft && parts.soft, pillar: cfg.props.pillar && parts.pillar }; let th = null;
+    function theme(id) { th = themes[id] || (themes[id] = MB.stage3d.create(THREE, stage, id, own, makeHot)); for (const k in themes) themes[k].group.visible = themes[k] === th; document.body.style.setProperty('--bg', th.back); }
     // アイテムのふちの光
     const shine = (() => {
       const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 128; x.lineJoin = 'round';
@@ -99,14 +92,14 @@
     let flames = [], smoke = [], sig = '', time = 0, had = [], burnt = [], drop = {}; // had・burnt: 1つ前の絵のときのアイテムと燃えている箱、drop: 出てくる途中のアイテム
 
     function reset(s, roster) {
-      show.leave(); for (const id in chars) { const o = chars[id].root; stage.add(o); o.visible = false; o.rotation.set(0, 0, 0); }
+      show.leave(); theme(s.map); for (const id in chars) { const o = chars[id].root; stage.add(o); o.visible = false; o.rotation.set(0, 0, 0); }
       for (const a of actors) { a.ch.root.visible = false; tintOf(a.ch, 0); if (a.tag) { stage.remove(a.tag); a.tag.free(); } }
       actors.length = 0; flames = []; smoke = []; last = null; zoom(1); sig = ''; had = s.items.slice(); burnt = []; drop = {};
       s.players.forEach((p, i) => {
         const info = MB.characters.INFO.find(c => c.id === roster[i].char), ch = chars[info.id];
         ch.root.visible = true; ch.root.scale.setScalar(1); ch.set('idle');
         ch.carry = false;
-        const a = { ch, yaw: 0, tag: roster[i].label ? label(THREE, roster[i].label, info.color) : null, gone: 0 };
+        const a = { ch, yaw: 0, pop: 1, tag: roster[i].label ? label(THREE, roster[i].label, info.color) : null, gone: 0 };
         if (a.tag) stage.add(a.tag);
         actors.push(a);
       });
@@ -132,6 +125,7 @@
     function handle(s, events) {
       for (const e of events) {
         if (e.type === 'place') actors[e.player].ch.place();
+        else if (e.type === 'warp') { if (e.player != null) actors[e.player].pop = 0; }
         else if (e.type === 'swing') actors[e.player].ch.punch && actors[e.player].ch.punch();
         else if (e.type === 'die') { blow(s.players[e.player], actors[e.player], e.how === 'wall'); if (s.over && drama && e.how !== 'wall') last = { t: 0, x: s.players[e.player].x, z: s.players[e.player].y }; }
         else if (e.type === 'spill') drop[e.i] = { t: 0, x: e.x, z: e.y }; // 壁の下じきは、すぐ消す
@@ -162,7 +156,7 @@
     function drawStage(s) {
       let h = s.closed + ':'; for (let i = 0; i < N; i++) h += s.tiles[i] === R.SOFT && s.burning[i] > 0 ? 9 : s.tiles[i];
       if (h === sig) return; sig = h;
-      B.soft.begin(); B.pillar.begin();
+      const B = th.B; B.soft.begin(); B.pillar.begin();
       for (let i = 0; i < N; i++) { const x = i % W, z = Math.floor(i / W); if (s.tiles[i] === R.PILLAR) B.pillar.put(x, 0, z); else if (s.tiles[i] === R.SOFT && !s.burning[i]) B.soft.put(x, 0, z); }
       B.soft.end(); B.pillar.end();
     }
@@ -170,18 +164,18 @@
     /* a: 前の1こまと今の間のどこか(0〜1)。画面の速さがちがっても、なめらかに見せるため */
     function frame(s, a, dt, showTag) {
       if (last) dt = finale(dt);
-      time += dt;
-      drawStage(s);
+      time += dt; th.move(dt);
+      drawStage(s); const hot = th.B.hot;
       const mix = (o, k) => o['p' + k] + (o[k] - o['p' + k]) * a;
 
       B.bomb.begin(); spark.begin();
       for (const b of s.bombs) {
         const x = mix(b, 'x'), z = mix(b, 'y'), born = Math.min(1, (s.t - b.born) / 0.08 + 0.3), sw = born * (1 + 0.035 * Math.sin((C.fuse - b.t) * (6 + 6 * (1 - b.t / C.fuse))));
         B.bomb.put(x, 0, z, sw);
-        spark.put(x + 0.29 * sw, 0.93 * sw, z + 0.02, 0.85 + 0.35 * Math.sin(time * 41 + b.id * 2));
+        if (th.cover(x, z) < 1) spark.put(x + 0.29 * sw, 0.93 * sw, z + 0.02, 0.85 + 0.35 * Math.sin(time * 41 + b.id * 2));
       }
       for (const b of s.air) { const x = mix(b, 'x'), z = mix(b, 'y'), y = mix(b, 'h'); B.bomb.put(x, y, z); spark.put(x + 0.29, y + 0.93, z + 0.02); }
-      s.players.forEach((p, i) => { const v = actors[i]; v.ch.carry = !!p.carry; if (!p.carry) return; const x = mix(p, 'x') + Math.sin(v.yaw) * 0.7, z = mix(p, 'y') + Math.cos(v.yaw) * 0.7; B.bomb.put(x, 0.2, z, 0.95); spark.put(x + 0.28, 1.08, z + 0.02); });
+      s.players.forEach((p, i) => { const v = actors[i]; v.ch.carry = !!p.carry; if (!p.carry || th.cover(p.x, p.y) >= 1) return; const x = mix(p, 'x') + Math.sin(v.yaw) * 0.7, z = mix(p, 'y') + Math.cos(v.yaw) * 0.7; B.bomb.put(x, 0.2, z, 0.95); spark.put(x + 0.28, 1.08, z + 0.02); });
       B.bomb.end(); spark.end();
 
       // 箱から出たアイテムは、ぴょんと跳ねて落ちる。やられた人の物は、その人の所から弧をえがいて飛んでくる
@@ -214,12 +208,12 @@
 
       flames = flames.filter(f => (f.t += dt) < C.flame + RING); fireOut.count = fireIn.count = fume.count = ember.count = 0;
       for (const f of flames) {
-        const x = f.i % W, z = Math.floor(f.i / W), left = C.flame - f.t;
-        if (left < HOLE && s.tiles[f.i] !== R.WALL) putPuff(ember, x, 0.6 + f.t * 0.1, z, 1.2, 0, (HOLE - left) / (HOLE + RING), hash(f.i));
+        const x = f.i % W, z = Math.floor(f.i / W), left = C.flame - f.t, over = th.roof(f.i) ? 0.75 : 0; // 屋根の下の炎は、屋根の上にふき出して見せる
+        if (left < HOLE && s.tiles[f.i] !== R.WALL) putPuff(ember, x, 0.6 + over + f.t * 0.1, z, 1.2, 0, (HOLE - left) / (HOLE + RING), hash(f.i));
         if (left <= 0) continue;
         const grow = Math.min(1, 0.5 + f.t / 0.07 * 0.5), out = Math.max(0, Math.min(1, (left - HOLE + 0.05) / 0.05)); if (!out) continue;
         const blob = (dx, dz, n) => {
-          const h = f.i * 2.7 + n * 1.9, w = 1 + 0.07 * Math.sin(time * 23 + h * 3), up = 0.6 + f.t * 0.25;
+          const h = f.i * 2.7 + n * 1.9, w = 1 + 0.07 * Math.sin(time * 23 + h * 3), up = 0.6 + over + f.t * 0.25;
           putPuff(fireOut, x + dx, up, z + dz, 1.34 * grow * w, h + time * 2.2, out); putPuff(fireIn, x + dx, up + 0.03, z + dz, 1.16 * grow * w, -h - time * 3, out);
         };
         blob(0, 0, 0); for (let d = 0; d < 4; d++) if (f.m & 1 << d) blob(DIRS[d][0] * 0.36, DIRS[d][1] * 0.36, d + 1);
@@ -245,11 +239,12 @@
         const want = !p.alive || won ? 0 : YAW[p.dir]; let diff = (want - v.yaw) % (2 * Math.PI); if (diff > Math.PI) diff -= 2 * Math.PI; if (diff < -Math.PI) diff += 2 * Math.PI;
         v.yaw += diff * (1 - Math.exp(-dt * (p.alive && !won ? 24 : 9)));
         const moved = v.x == null ? 0 : Math.hypot(x - v.x, z - v.z); v.x = x; v.z = z;
-        r.position.set(x, 0, z); r.rotation.set(0, v.yaw, 0);
+        r.position.set(x, 0, z); r.rotation.set(0, v.yaw, 0); v.pop = Math.min(1, v.pop + dt / 0.18);
+        const hid = p.alive ? th.cover(x, z) : 0; if (p.alive) { r.visible = hid < 2; const k = 0.25 + 0.75 * v.pop; r.scale.set(k, k * (1 - 0.42 * Math.min(1, hid)), k); } else if (!v.gone) { r.visible = true; r.scale.setScalar(1); } // 屋根の下では、かがんで隠れる
         v.ch.update(dt, Math.min(0.3, moved));
         if (!p.alive && v.last) { v.gone += dt; fly(v, r, x, z); }
         tintOf(v.ch, p.alive && p.sick ? 0.5 + 0.5 * Math.sin(time * 9) : 0);
-        if (v.tag) { v.tag.visible = p.alive && showTag; v.tag.place(x, z); }
+        if (v.tag) { v.tag.visible = p.alive && showTag && hid < 1; v.tag.place(x, z); }
       });
       renderer.render(scene, camera);
     }

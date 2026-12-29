@@ -16,11 +16,35 @@
     sick: 12, shortFuse: 1.3, stun: 0.8,
     throwTime: 0.36, throwFar: 3, hopTime: 0.15, // 投げた・なぐった爆弾は3マス先へ。ふさがっていれば1マスずつはねる
     softRate: 0.78, drops: { bomb: 7, fire: 7, speed: 6, kick: 2, punch: 2, glove: 2, full: 1, skull: 3 },
+    beltSpeed: 1.5, slide: 0.45, runUp: 0.3, // 帯の速さ。氷で、全力から止まるまでと、全力になるまでの秒数
     time: 120, closeAt: 50, closeEvery: 0.4, closeRings: 3, warn: 1.1
   };
   const SPAWN = [[0, 0], [12, 10], [12, 0], [0, 10]];
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const idx = (x, y) => y * W + x;
+  /* ステージ。仕掛けのあるマスには、箱を置かない
+     belt: 時計回りに運ぶ帯のふち [左, 上, 右, 下]   ice: 床がすべる   pads: ワープ床(書いた順に、次の床へ出る。最後は最初へ)
+     roof: 屋根のあるマス [左, 上, 右, 下] の並び   bare: 箱がない。give: はじめから持っている力 */
+  const STAGES = [
+    { id: 'basic', name: 'きほん', text: '仕掛けのない、基本のステージ' },
+    { id: 'belt', name: 'ベルト', text: 'ベルトコンベアが、人と爆弾を時計回りに運ぶ', belt: [2, 2, 10, 8] },
+    { id: 'ice', name: 'こおり', text: '床がすべって、すぐには止まれない', ice: true },
+    { id: 'warp', name: 'ワープ', text: 'ワープ床に乗ると、真ん中の色と同じ色の床に出る', pads: [[2, 2], [10, 2], [10, 8], [2, 8], [6, 5]] },
+    { id: 'tunnel', name: 'トンネル', text: '屋根の下に入ると、人も爆弾も見えなくなる', roof: [[4, 2, 8, 2], [4, 8, 8, 8], [2, 4, 2, 6], [10, 4, 10, 6]] },
+    { id: 'duel', name: 'けっとう', text: '箱もアイテムもなし。はじめから強い状態で戦う', bare: true, give: { bomb: 3, fire: 3, speed: 1, kick: true } }
+  ];
+  const stageOf = id => STAGES.find(q => q.id === id) || STAGES[0];
+  /* 仕掛けを、マスごとの表にする。ない物は null。試合中は変わらない */
+  function layout(m) {
+    const o = { belt: null, ice: !!m.ice, pads: null, roof: null };
+    if (m.belt) { const [l, t, r, b] = m.belt; o.belt = new Int8Array(W * H).fill(-1); for (let x = l; x < r; x++) { o.belt[idx(x, t)] = 0; o.belt[idx(x + 1, b)] = 1; } for (let y = t; y < b; y++) { o.belt[idx(r, y)] = 2; o.belt[idx(l, y + 1)] = 3; } }
+    if (m.pads) { o.pads = new Int16Array(W * H).fill(-1); m.pads.forEach(([x, y], k) => { const [a, b] = m.pads[(k + 1) % m.pads.length]; o.pads[idx(x, y)] = idx(a, b); }); }
+    if (m.roof) { o.roof = new Uint8Array(W * H); for (const [l, t, r, b] of m.roof) for (let y = t; y <= b; y++) for (let x = l; x <= r; x++) o.roof[idx(x, y)] = 1; }
+    return o;
+  }
+  /* えらんだステージ。random なら、前と違うものを1つ引く */
+  function pickStage(id, last, r) { if (id !== 'random') return stageOf(id).id; const all = STAGES.filter(m => m.id !== last); return all[Math.floor(r() * all.length)].id; }
+  const special = (s, i) => !!(s.belt && s.belt[i] >= 0 || s.pads && s.pads[i] >= 0 || s.roof && s.roof[i]);
   const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const cellOf = o => idx(Math.round(o.x), Math.round(o.y));
 
@@ -46,22 +70,25 @@
     return out;
   }
 
-  /* count: 人数(2〜4)。stage を渡すと、テスト用に決まった形で始められる('#'柱 '+'箱 '.'床) */
+  /* count: 人数(2〜4)。map: ステージの id。stage を渡すと、テスト用に決まった形で始められる('#'柱 '+'箱 '.'床) */
   function create(opt) {
-    const r = rng(opt.seed == null ? 1 : opt.seed), n = opt.count;
+    const r = rng(opt.seed == null ? 1 : opt.seed), n = opt.count, map = stageOf(opt.map), give = map.give || {};
     const s = {
       rand: r, t: 0, tiles: new Uint8Array(W * H), hidden: new Array(W * H).fill(null), items: new Array(W * H).fill(null),
       flames: new Float32Array(W * H), burning: new Float32Array(W * H), crush: new Float32Array(W * H).fill(Infinity),
-      bombs: [], air: [], players: [], events: [], nextId: 1, over: false, winner: -1, closed: 0, order: []
+      bombs: [], air: [], players: [], events: [], nextId: 1, over: false, winner: -1, closed: 0, order: [], map: map.id
     };
+    Object.assign(s, layout(map));
     for (let y = 1; y < H; y += 2) for (let x = 1; x < W; x += 2) s.tiles[idx(x, y)] = PILLAR;
     const spawn = opt.spawn || SPAWN;
     if (opt.stage) opt.stage.forEach((row, y) => [...row].forEach((c, x) => { s.tiles[idx(x, y)] = c === '#' ? PILLAR : c === '+' ? SOFT : EMPTY; }));
-    else {
-      const near = (x, y) => SPAWN.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) <= 1);
+    else if (!map.bare) {
+      const beside = (x, y) => !!map.pads && map.pads.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) === 1); // 出た所で閉じこめられないように、ワープ床のとなりも空ける
+      const near = (x, y) => beside(x, y) || SPAWN.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) <= 1);
       const free = [];
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!s.tiles[idx(x, y)] && !near(x, y)) free.push(idx(x, y));
-      const soft = shuffle(free, r).slice(0, Math.round(free.length * C.softRate));
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!s.tiles[idx(x, y)] && !near(x, y) && !special(s, idx(x, y))) free.push(idx(x, y));
+      const gate = i => map.pads && SPAWN.some(([a, b]) => { const x = Math.abs(a - i % W), y = Math.abs(b - Math.floor(i / W)); return x + y === 2 && x !== y; }); // 四すみから、いきなりワープ床へは行けないように、間には必ず箱を置く
+      shuffle(free, r); if (map.pads) free.sort((a, b) => !!gate(b) - !!gate(a)); const soft = free.slice(0, Math.round(free.length * C.softRate)); if (map.pads) shuffle(soft, r);
       soft.forEach(i => { s.tiles[i] = SOFT; });
       let k = 0;
       for (const type of ITEMS) for (let j = 0; j < C.drops[type]; j++) s.hidden[soft[k++]] = type;
@@ -70,7 +97,7 @@
     s.order.forEach((i, k) => { s.crush[i] = C.time - C.closeAt + k * C.closeEvery; });
     for (let i = 0; i < n; i++) {
       const [x, y] = spawn[i];
-      s.players.push({ id: i, x, y, px: x, py: y, dir: y < H / 2 ? 2 : 3, moving: false, alive: true, active: 0, bomb: C.start.bomb, fire: C.start.fire, speed: 0, kick: false, punch: false, glove: false, got: [], sick: null, sickT: 0, stun: 0, carry: null, carryT: 0, dirs: [], drop: false, hold: false, act: false, diedAt: 0 });
+      s.players.push({ id: i, x, y, px: x, py: y, dir: y < H / 2 ? 2 : 3, moving: false, alive: true, active: 0, bomb: give.bomb || C.start.bomb, fire: give.fire || C.start.fire, speed: give.speed || 0, kick: !!give.kick, punch: !!give.punch, glove: false, got: [], sick: null, sickT: 0, stun: 0, carry: null, carryT: 0, dirs: [], drop: false, hold: false, act: false, diedAt: 0, slip: 0, slipD: 0, pad: -1 });
     }
     return s;
   }
@@ -87,8 +114,9 @@
   }
 
   /* 1方向への移動。いつも、マスの真ん中を通る線の上だけを動く。
-     線からずれているときは、曲がりたい方の通路へ先に寄せるので、角で引っかからない。 */
-  function tryMove(s, p, d, dist, held) {
+     線からずれているときは、曲がりたい方の通路へ先に寄せるので、角で引っかからない。
+     carried: 帯や氷に動かされているとき。爆弾をけらず、角も曲がらない */
+  function tryMove(s, p, d, dist, held, carried) {
     const [dx, dy] = DIRS[d], alongX = dx !== 0;
     const cx = Math.round(p.x), cy = Math.round(p.y);
     const off = alongX ? p.y - cy : p.x - cx, fwd = alongX ? (p.x - cx) * dx : (p.y - cy) * dy;
@@ -96,6 +124,7 @@
     let lane = 0; // となりの通路へ寄せるときの向き
     const open = !blockedFor(s, p, cx + dx, cy + dy);
     if (!open && fwd > -E) {
+      if (carried) return false;
       const side = Math.sign(off);
       if (Math.abs(off) > 0.04 && !blockedFor(s, p, cx + (alongX ? 0 : side), cy + (alongX ? side : 0)) &&
         !blockedFor(s, p, cx + dx + (alongX ? 0 : side), cy + dy + (alongX ? side : 0))) {
@@ -124,6 +153,28 @@
     return true;
   }
 
+  /* 帯と氷。自分の足で動いたあとに、床の分だけ動かす。帯を横切っている間は、流されない */
+  function drift(s, p, brake) {
+    if (s.ice) {
+      const v = speedOf(p);
+      if (p.moving) { if (p.slipD !== p.dir) { p.slip *= 0.5; p.slipD = p.dir; } p.slip = Math.min(v, p.slip + v * DT / C.runUp); }
+      else if (p.slip > 0) { const ok = tryMove(s, p, p.slipD, p.slip * DT, null, true); p.slip = ok ? Math.max(0, p.slip - v * DT / C.slide * (brake ? 3 : 1)) : 0; }
+    }
+    const d = s.belt ? s.belt[cellOf(p)] : -1;
+    if (d >= 0) { const off = d < 2 ? p.y - Math.round(p.y) : p.x - Math.round(p.x); if (!p.moving || Math.abs(off) < 1e-6) tryMove(s, p, d, C.beltSpeed * DT, null, true); }
+  }
+  /* ワープ床 i に乗ると出るマス。ふさがっていれば、その次の床。どこにも出られなければ -1 */
+  function exitOf(s, i, b) {
+    for (let j = s.pads[i]; j !== i; j = s.pads[j]) if (b ? !bombBlocked(s, b, j % W, Math.floor(j / W)) : !s.tiles[j] && !bombAt(s, j)) return j;
+    return -1;
+  }
+  function warp(s, p) {
+    const i = cellOf(p); if (p.pad !== i) p.pad = -1; else return;
+    const x = i % W, y = Math.floor(i / W); if (s.pads[i] < 0 || Math.abs(p.x - x) + Math.abs(p.y - y) > 0.15) return;
+    const j = exitOf(s, i); if (j < 0) return;
+    p.x = p.px = j % W; p.y = p.py = Math.floor(j / W); p.pad = j; s.events.push({ type: 'warp', player: p.id, x: p.x, y: p.y });
+  }
+
   function bombBlocked(s, b, x, y) {
     if (!inside(x, y)) return true;
     const i = idx(x, y);
@@ -138,7 +189,7 @@
 
   function place(s, p) {
     const x = Math.round(p.x), y = Math.round(p.y), i = idx(x, y);
-    if (!p.alive || p.carry || p.sick === 'nobomb' || p.active >= p.bomb || s.tiles[i] || bombAt(s, i)) return false;
+    if (!p.alive || p.carry || p.sick === 'nobomb' || p.active >= p.bomb || s.tiles[i] || bombAt(s, i) || (s.pads && s.pads[i] >= 0)) return false; // ワープ床の上には置けない
     const b = { id: s.nextId++, owner: p.id, x, y, px: x, py: y, d: -1, t: fuseOf(p), born: s.t, power: powerOf(p), pass: {} };
     for (const q of s.players) if (q.alive && Math.abs(q.x - x) < 0.75 && Math.abs(q.y - y) < 0.75) b.pass[q.id] = true;
     s.bombs.push(b); p.active++;
@@ -188,7 +239,7 @@
   function scatter(s, p, max) {
     if (s.guess) return; // オンラインの先読みでは、やられた・ばらまいたを決めない
     const free = [];
-    for (let i = 0; i < W * H; i++) if (!s.tiles[i] && !s.items[i] && !s.flames[i] && !bombAt(s, i) && s.crush[i] - s.t > 1 && !s.players.some(q => q.alive && cellOf(q) === i)) free.push(i);
+    for (let i = 0; i < W * H; i++) if (!s.tiles[i] && !s.items[i] && !s.flames[i] && !special(s, i) && !bombAt(s, i) && s.crush[i] - s.t > 1 && !s.players.some(q => q.alive && cellOf(q) === i)) free.push(i);
     shuffle(free, s.rand); shuffle(p.got, s.rand);
     for (let n = 0; n < max && p.got.length && free.length; n++) {
       const it = p.got.pop(), to = free.pop(); s.items[to] = it; s.events.push({ type: 'spill', i: to, x: p.x, y: p.y });
@@ -237,6 +288,13 @@
     if (p.carry) { const b = p.carry; p.carry = null; fly(s, b, Math.round(p.x), Math.round(p.y), p.dir); }
     scatter(s, p, 99); s.events.push({ type: 'die', player: p.id, how }); }
 
+  /* 帯に乗った爆弾。まずマスの線に寄せ、次のマスが空いていれば進む。ふさがっていれば、真ん中で待つ */
+  function ride(s, b) {
+    const cx = Math.round(b.x), cy = Math.round(b.y), [dx, dy] = DIRS[s.belt[idx(cx, cy)]], go = C.beltSpeed * DT, side = dx ? 'y' : 'x', along = dx ? 'x' : 'y', c = dx ? cy : cx, m = dx ? cx : cy;
+    const off = b[side] - c; if (Math.abs(off) > 1e-6) { b[side] = Math.abs(off) <= go ? c : b[side] - Math.sign(off) * go; return; }
+    const sign = dx + dy, f = (b[along] - m) * sign;
+    if (f < -go || !bombBlocked(s, b, cx + dx, cy + dy)) b[along] += sign * go; else b[along] = Math.abs(f) <= go ? m : b[along] - sign * go;
+  }
   function stepBomb(s, b) {
     b.px = b.x; b.py = b.y; b.t -= DT;
     if (b.d >= 0) {
@@ -247,7 +305,9 @@
         if (-f <= C.kickSpeed * DT) { b.x = cx; b.y = cy; b.d = -1; left = 0; }
       }
       b.x += dx * left; b.y += dy * left;
-    }
+      if (dx) b.y -= Math.sign(b.y - cy) * Math.min(Math.abs(b.y - cy), C.kickSpeed * DT); else b.x -= Math.sign(b.x - cx) * Math.min(Math.abs(b.x - cx), C.kickSpeed * DT); // 帯でずれていた分をもどす
+      if (s.pads && s.pads[idx(cx, cy)] >= 0 && f < 0 && f + left >= 0) { const j = exitOf(s, idx(cx, cy), b); if (j >= 0) { b.x = b.px = j % W; b.y = b.py = Math.floor(j / W); s.events.push({ type: 'warp', x: b.x, y: b.y }); } }
+    } else if (s.belt && s.belt[cellOf(b)] >= 0) ride(s, b);
     for (const p of s.players) {
       if (cellOf(p) === cellOf(b)) b.pass[p.id] = true;
       else if (b.pass[p.id] && (Math.abs(p.x - b.x) >= 0.98 || Math.abs(p.y - b.y) >= 0.98)) b.pass[p.id] = false;
@@ -264,13 +324,15 @@
       p.px = p.x; p.py = p.y;
       if (!p.alive) continue;
       if (p.sick && (p.sickT -= DT) <= 0) p.sick = null;
-      if (p.stun > 0) { p.stun -= DT; p.drop = p.act = false; p.moving = false; continue; }
+      if (p.stun > 0) { p.stun -= DT; p.drop = p.act = false; p.moving = false; drift(s, p); if (s.pads) warp(s, p); continue; }
       if (p.carry && (p.carryT += DT) > 0.15 && !p.hold) toss(s, p);
       if (p.drop && !lift(s, p) || p.sick === 'auto') place(s, p);
       if (p.act) act(s, p);
       p.drop = p.act = false; p.moving = false;
       if (p.sick === 'reverse') p.dirs = p.dirs.map(d => d ^ 1);
+      let brake = false;
       for (const d of p.dirs) {
+        if (s.ice && p.slip > 0 && d === (p.slipD ^ 1)) { brake = true; break; } // 氷で逆を向くときは、まず止まる
         const ox = p.x, oy = p.y;
         if (tryMove(s, p, d, speedOf(p) * DT, p.dirs)) {
           const mx = p.x - ox, my = p.y - oy;
@@ -279,6 +341,7 @@
         }
       }
       if (!p.moving && p.dirs.length) p.dir = p.dirs[0]; // 壁に向かって押しているときは、そちらを向く
+      drift(s, p, brake); if (s.pads) warp(s, p);
     }
     for (const b of s.bombs) stepBomb(s, b);
     for (const b of s.air.splice(0)) if (stepAir(s, b)) s.air.push(b);
@@ -320,6 +383,6 @@
     else if (s.t >= C.time) { s.over = s.timeUp = true; s.events.push({ type: 'over', winner: -1 }); }
   }
 
-  MB.rules = { W, H, DT, C, DIRS, ITEMS, SICK, EMPTY, PILLAR, SOFT, WALL, idx, inside, cellOf, rng, create, step, reach, bombAt, speedOf, fuseOf, powerOf, landing, timeLeft, spiral };
+  MB.rules = { STAGES, stageOf, pickStage, layout, exitOf, W, H, DT, C, DIRS, ITEMS, SICK, EMPTY, PILLAR, SOFT, WALL, idx, inside, cellOf, rng, create, step, reach, bombAt, speedOf, fuseOf, powerOf, landing, timeLeft, spiral };
   if (typeof module !== 'undefined') module.exports = MB.rules;
 })(typeof window !== 'undefined' ? window : globalThis);

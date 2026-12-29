@@ -1,4 +1,4 @@
-/* 効果音。音のファイルは使わず、その場で波の形から作る。 */
+/* 音。効果音は、その場で波の形から作る。音楽は music/ の曲を流す。 */
 (function (g) {
   'use strict';
   const MB = g.MB = g.MB || {};
@@ -13,6 +13,7 @@
       noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
+    if (!now) start();
   }
   function tone(type, f0, f1, at, len, vol) {
     const t = ac.currentTime + at, o = ac.createOscillator(), v = ac.createGain(); o.type = type;
@@ -35,9 +36,8 @@
     ready() { tone('triangle', 440, 440, 0, 0.14, 0.35); },
     go() { tone('triangle', 660, 660, 0, 0.1, 0.35); tone('triangle', 880, 880, 0.1, 0.26, 0.35); },
     hurry() { for (let i = 0; i < 3; i++) { tone('square', 740, 740, i * 0.2, 0.08, 0.13); tone('square', 590, 590, i * 0.2 + 0.1, 0.08, 0.13); } },
-    win() { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, i * 0.12, i === 3 ? 0.5 : 0.16, 0.36)); },
-    draw() { tone('triangle', 392, 392, 0, 0.2, 0.3); tone('triangle', 330, 330, 0.2, 0.4, 0.3); },
     fly() { hiss(500, 3200, 0, 0.45, 0.4); tone('sine', 260, 1250, 0, 0.5, 0.3); },
+    warp() { tone('sine', 300, 1300, 0, 0.13, 0.28); tone('sine', 1300, 520, 0.12, 0.16, 0.2); },
     lift() { tone('sine', 240, 420, 0, 0.09, 0.3); },
     throw() { tone('sine', 320, 760, 0, 0.16, 0.25); hiss(900, 2600, 0, 0.12, 0.1); },
     punch() { hiss(1500, 300, 0, 0.09, 0.5); tone('square', 160, 70, 0, 0.09, 0.22); },
@@ -46,37 +46,33 @@
     sick() { [392, 370, 349, 262].forEach((f, i) => tone('sawtooth', f, f * 0.97, i * 0.11, 0.12, 0.13)); },
     ui() { tone('sine', 560, 560, 0, 0.05, 0.22); }
   };
-  /* 音楽。自作の短い曲を、くり返して鳴らす。数字は音の高さ(半音)、-は伸ばす、.は休み */
-  const SONG = {
-    title: { bpm: 104, lead: '67 - 71 - 74 - 71 - 72 - 69 - 67 - - . 64 - 67 - 72 - 71 - 69 - 66 - 62 - - .', bass: '43 . 50 . 43 . 50 . 48 . 55 . 43 . 50 . 45 . 52 . 45 . 52 . 50 . 57 . 50 . 54 .', drum: 'k . h . s . h . k . h . s . h .' },
-    battle: { bpm: 138, lead: '69 . 69 72 - 71 69 . 64 . 67 69 - . . . 69 . 69 72 - 74 76 . 74 72 71 67 - . . . 77 . 77 76 - 74 72 . 76 . 74 72 - . . . 71 . 72 74 - 71 68 . 69 - - . 64 67 68 .', bass: '45 . 45 57 . 45 57 . 45 . 45 57 . 45 52 . 45 . 45 57 . 45 57 . 43 . 43 55 . 43 50 . 41 . 41 53 . 41 53 . 48 . 48 60 . 48 55 . 40 . 40 52 . 40 52 . 45 . 45 57 . 40 44 .', drum: 'k . h h s . h . k k h . s . h h' }
-  };
-  for (const k in SONG) for (const v of ['lead', 'bass', 'drum']) SONG[k][v] = SONG[k][v].split(' ');
-  let song = null, at = 0, when = 0, rate = 1, bus = null;
-  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
-  function note(type, n, t, len, vol) { const o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.value = hz(n); v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(vol, t + 0.008); v.gain.setValueAtTime(vol, t + len * 0.6); v.gain.linearRampToValueAtTime(0.0001, t + len); o.connect(v); v.connect(bus); o.start(t); o.stop(t + len + 0.02); }
-  function drum(k, t) { if (k === 'k') { const o = ac.createOscillator(), v = ac.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.1); v.gain.setValueAtTime(0.5, t); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(v); v.connect(bus); o.start(t); o.stop(t + 0.14); return; }
-    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(), len = k === 's' ? 0.1 : 0.03; s.buffer = noise; f.type = 'highpass'; f.frequency.value = k === 's' ? 1500 : 7000; v.gain.setValueAtTime(k === 's' ? 0.2 : 0.07, t); v.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(f); f.connect(v); v.connect(bus); s.start(t, Math.random() * 0.5); s.stop(t + len + 0.02); }
-  function compose() {
-    if (!ac || ac.state !== 'running' || !song) return;
-    if (!bus) { bus = ac.createGain(); bus.gain.value = 0.32; bus.connect(out); }
-    const S0 = SONG[song]; if (when < ac.currentTime) when = ac.currentTime + 0.05;
-    while (when < ac.currentTime + 0.3) {
-      const step = 60 / S0.bpm / 4 / rate * (song === 'title' ? 2 : 1), a = S0.lead[at % S0.lead.length], b = S0.bass[at % S0.bass.length], d = S0.drum[at % S0.drum.length];
-      if (+a) { let n = 1; while (S0.lead[(at + n) % S0.lead.length] === '-') n++; note('square', +a, when, step * n * 0.92, 0.12); }
-      if (+b) note('triangle', +b, when, step * 0.95, 0.34);
-      if (d !== '.') drum(d, when);
-      at++; when += step;
-    }
+  /* 音楽。[くり返しの始まり, 終わり] の秒。前奏を1回流したあと、この間をくり返す。ない曲は1回だけ
+     使う曲だけを、必要になってから読む。広げると大きいので、持っておくのは最近の3曲まで */
+  const LOOP = { title: [32.4763, 96.4652], menu: [5.0187, 57.3659], basic: [6.8549, 75.4263], belt: [19.4169, 90.0052], ice: [26.348, 81.1752], warp: [20.3555, 79.4324], tunnel: [9.5118, 83.3723], duel: [16.1875, 64.1875], hurry: [20.8217, 72.0217], champion: [12.0428, 85.8888], round: null, draw: null };
+  const FILE = location.protocol === 'file:', VOL = 0.55, kept = new Map(); // index.html を直接開いたときは中身を読めないので、audio 要素でそのまま流す
+  let song = '', now = null;
+  const url = n => `music/${n}.mp3`;
+  function load(n) {
+    let p = kept.get(n); kept.delete(n);
+    if (!p) { p = fetch(url(n)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b)); p.catch(() => { if (kept.get(n) === p) kept.delete(n); }); } // 読めなくても、音楽なしで遊べる
+    kept.set(n, p); while (kept.size > 3) kept.delete(kept.keys().next().value); return p;
   }
-  setInterval(compose, 90);
+  function stop() { if (!now) return; const q = now; now = null; if (q.el) { q.el.pause(); return; } const t = ac.currentTime; q.v.gain.setValueAtTime(VOL, t); q.v.gain.linearRampToValueAtTime(0, t + 0.12); q.s.stop(t + 0.14); }
+  function start() {
+    if (!song || !ac || now) return; const n = song;
+    if (FILE) { const el = new Audio(url(n)); el.loop = !!LOOP[n]; el.volume = VOL * 0.5; el.muted = muted; el.play().catch(() => {}); now = { n, el }; return; }
+    load(n).then(b => { if (song !== n || now) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; if (LOOP[n]) { s.loop = true; [s.loopStart, s.loopEnd] = LOOP[n]; } v.gain.value = VOL; s.connect(v); v.connect(out); s.start(); now = { n, s, v }; }).catch(() => {});
+  }
+  // 画面を見ていない間は、鳴らさない
+  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { ac.suspend().catch(() => {}); if (now && now.el) now.el.pause(); } else { ac.resume().catch(() => {}); if (now && now.el) now.el.play().catch(() => {}); } });
   const last = {};
   MB.sound = {
     wake,
-    // 曲を変える(空なら止める)。fast: 時間切れが近いときは速くする
-    music(n, fast) { if (n !== song) { song = n; at = 0; } rate = fast ? 1.25 : 1; },
+    /** 曲を変える(空なら止める)。next: このあと使う曲。先に読んでおく */
+    music(n, next) { if (n !== song) { stop(); song = n; start(); } if (next && ac && !FILE) load(next).catch(() => {}); },
+    get song() { return now ? now.n : ''; },
     play(n) { if (!ac || muted || ac.state !== 'running') return; const t = ac.currentTime; if (t - (last[n] || -1) < 0.045) return; last[n] = t; S[n](); }, // 同時に重なって、うるさくならないように
     get muted() { return muted; },
-    toggle() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.5; try { localStorage.setItem('mrbomber-mute', muted ? '1' : '0'); } catch { /* 同上 */ } return muted; }
+    toggle() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.5; if (now && now.el) now.el.muted = muted; try { localStorage.setItem('mrbomber-mute', muted ? '1' : '0'); } catch { /* 同上 */ } return muted; }
   };
 })(window);

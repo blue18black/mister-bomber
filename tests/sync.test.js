@@ -3,8 +3,8 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const R = require('../js/rules.js'), AI = require('../js/ai.js'), S = require('../js/sync.js');
 
 /* delay・jitter は片道(こま)、loss は届かない割合 */
-function match({ seed, delay, jitter, loss, stall }) {
-  const r = R.rng(seed + 99), make = () => R.create({ count: 4, seed }), wire = [];
+function match({ seed, delay, jitter, loss, stall, map }) {
+  const r = R.rng(seed + 99), make = () => R.create({ count: 4, seed, map }), wire = [];
   const host = new S.Host(make(), 1, [{ id: 0, me: true, ai: null }, { id: 1, ai: null }, { id: 2, ai: null }, { id: null, ai: AI.create('normal', seed) }]);
   const guests = [1, 2].map(i => new S.Guest(make(), 1, i)), bots = [0, 1, 2].map(i => AI.create('strong', seed * 7 + i)), events = [[], []];
   const send = (now, to, buf) => { if (r() >= loss) wire.push({ at: now + delay + Math.floor(r() * jitter), to, buf }); };
@@ -23,9 +23,9 @@ function match({ seed, delay, jitter, loss, stall }) {
   guests.forEach((q, k) => events[k].push(...q.out.splice(0))); // 最後に届いた分
   return { host, guests, events, gap };
 }
-for (const [name, o] of Object.entries({ 近い: { delay: 1, jitter: 1, loss: 0 }, ふつう: { delay: 3, jitter: 3, loss: 0.02 }, 遠くて不安定: { delay: 9, jitter: 8, loss: 0.15 }, '3秒止まる': { delay: 3, jitter: 3, loss: 0.02, stall: true } })) {
+for (const [name, o] of Object.entries({ 近い: { delay: 1, jitter: 1, loss: 0 }, ふつう: { delay: 3, jitter: 3, loss: 0.02 }, 遠くて不安定: { delay: 9, jitter: 8, loss: 0.15 }, '3秒止まる': { delay: 3, jitter: 3, loss: 0.02, stall: true }, ...Object.fromEntries(R.STAGES.slice(1).map(m => ['ふつう・' + m.name, { delay: 4, jitter: 4, loss: 0.05, map: m.id, some: 2 }])) })) {
   test(`通信が「${name}」でも、全員が同じ結果になる`, () => {
-    for (let seed = 1; seed <= 4; seed++) {
+    for (let seed = 1; seed <= (o.some || 4); seed++) {
       const { host, guests, events } = match(Object.assign({ seed }, o));
       assert.ok(host.s.over);
       guests.forEach((q, k) => {
