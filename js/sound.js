@@ -13,15 +13,15 @@
   const gain = v => (v / 7) ** 1.6; // 7 で元の大きさ。耳に合わせて、小さい側を細かく
   const songGain = () => gain(vol.bgm) * (quiet ? 0.35 : 1);
   function level() {
-    if (ac) { out.gain.setTargetAtTime(0.5 * gain(vol.sfx), ac.currentTime, 0.03); bgm.gain.setTargetAtTime(0.5 * songGain(), ac.currentTime, 0.05); }
-    if (now && now.el) { now.el.volume = Math.min(1, VOL * 0.5 * songGain()); now.el.muted = !vol.bgm; }
+    if (ac) { out.gain.setTargetAtTime(0.3 * gain(vol.sfx), ac.currentTime, 0.03); bgm.gain.setTargetAtTime(0.5 * songGain(), ac.currentTime, 0.05); }
+    if (now && now.el) { now.el.volume = Math.min(1, power(now.n) * 0.5 * songGain()); now.el.muted = !vol.bgm; }
     if (ac && !now) start(); // 0 のうちは、曲を読まない
   }
 
   function wake() {
     if (!ac) {
       const A = g.AudioContext || g.webkitAudioContext; if (!A) return;
-      ac = new A(); out = ac.createGain(); out.gain.value = 0.5 * gain(vol.sfx); bgm = ac.createGain(); bgm.gain.value = 0.5 * songGain();
+      ac = new A(); out = ac.createGain(); out.gain.value = 0.3 * gain(vol.sfx); bgm = ac.createGain(); bgm.gain.value = 0.5 * songGain();
       const lim = ac.createDynamicsCompressor(); out.connect(lim); bgm.connect(lim); lim.connect(ac.destination);
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
@@ -31,7 +31,7 @@
   const Off = g.OfflineAudioContext || g.webkitOfflineAudioContext, fx = {};
   if (Off) { const c = new Off(1, 1, 44100); for (const n in MB.sfx) { const t = atob(MB.sfx[n]), d = new Uint8Array(t.length); for (let i = 0; i < d.length; i++) d[i] = t.charCodeAt(i); c.decodeAudioData(d.buffer, b => { fx[n] = b; }, () => console.warn(`効果音を読めませんでした(${n})`)); } }
   // LEVEL: 音ごとの大きさ(ないものは1)。VARY: 何度も続けて鳴る音は、毎回高さを少し変えて、機械っぽくならないようにする
-  const LEVEL = { explode: 0.85, crack: 0.75, crack2: 0.8, place: 0.75, item: 0.8, kick: 0.8, punch: 0.7, throw: 0.7, sick: 0.55, wall: 0.7, die: 0.75, fly: 0.65, go: 0.7, hurry: 0.6, spill: 0.6, ready: 1.2, ui: 1.3, back: 1.2 }, VARY = { crack: 0.1, crack2: 0.1, explode: 0.05, place: 0.05, hop: 0.08 };
+  const LEVEL = { explode: 0.7, crack: 0.5, crack2: 0.55, place: 0.7, item: 0.8, kick: 0.8, punch: 0.7, throw: 0.7, sick: 0.55, wall: 0.7, die: 0.75, fly: 0.65, go: 0.7, hurry: 0.6, spill: 0.6, ready: 1.2, ui: 2, back: 1.8 }, VARY = { crack: 0.1, crack2: 0.1, explode: 0.05, place: 0.05, hop: 0.08 };
   function hit(n) {
     if (n === 'crack' && Math.random() < 0.5) n = 'crack2'; if (!fx[n]) return;
     const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = fx[n]; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * (VARY[n] || 0); v.gain.value = LEVEL[n] || 1; s.connect(v); v.connect(out); s.start();
@@ -40,7 +40,9 @@
      使う曲だけを、必要になってから読む。広げると大きいので、持っておくのは最近の3曲まで */
   const LOOP = { title: [32.4763, 96.4652], menu: [5.0187, 57.3659], basic: [6.8549, 75.4263], belt: [19.4169, 90.0052], ice: [26.348, 81.1752], warp: [20.3555, 79.4324], tunnel: [9.5118, 83.3723], duel: [16.1875, 64.1875], hurry: [20.8217, 72.0217], champion: [12.0428, 85.8888], round: null, draw: null };
   const HEAD = { title: 1.66, menu: 1.65, tunnel: 1.44, duel: 0.4 }; // 曲の頭の、音がないところを飛ばす秒。タイトルとキャラ選択は、小さい音のところも飛ばして、すぐ盛り上がりから鳴らす
-  const FILE = location.protocol === 'file:', VOL = 0.55, kept = new Map(); // index.html を直接開いたときは中身を読めないので、audio 要素でそのまま流す
+  // 試合中の曲は、効果音に埋もれないよう、ほかの画面の曲より大きく流す
+  const SCREEN = new Set(['title', 'menu', 'round', 'champion', 'draw']), power = n => (SCREEN.has(n) ? 1 : 1.4);
+  const FILE = location.protocol === 'file:', kept = new Map(); // index.html を直接開いたときは中身を読めないので、audio 要素でそのまま流す
   let song = '', now = null;
   const url = n => `music/${n}.mp3`;
   const bytes = n => fetch(url(n)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
@@ -52,11 +54,11 @@
     if (!p) { p = early[n] || bytes(n).then(b => ac.decodeAudioData(b)); delete early[n]; p.catch(() => { if (kept.get(n) === p) kept.delete(n); }); } // 読めなくても、音楽なしで遊べる
     kept.set(n, p); while (kept.size > 3) kept.delete(kept.keys().next().value); return p;
   }
-  function stop() { if (!now) return; const q = now; now = null; if (q.el) { q.el.pause(); return; } const t = ac.currentTime; q.v.gain.setValueAtTime(VOL, t); q.v.gain.linearRampToValueAtTime(0, t + 0.12); q.s.stop(t + 0.14); }
+  function stop() { if (!now) return; const q = now; now = null; if (q.el) { q.el.pause(); return; } const t = ac.currentTime; q.v.gain.setValueAtTime(power(q.n), t); q.v.gain.linearRampToValueAtTime(0, t + 0.12); q.s.stop(t + 0.14); }
   function start() {
     if (!song || !ac || now || !vol.bgm) return; const n = song;
-    if (FILE) { const el = new Audio(url(n)); el.currentTime = HEAD[n] || 0; if (LOOP[n]) el.onended = () => { el.currentTime = HEAD[n] || 0; el.play().catch(() => {}); }; el.volume = Math.min(1, VOL * 0.5 * songGain()); el.play().catch(() => {}); now = { n, el }; return; }
-    load(n).then(b => { if (song !== n || now) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; if (LOOP[n]) { s.loop = true; [s.loopStart, s.loopEnd] = LOOP[n]; } v.gain.setValueAtTime(0, ac.currentTime); v.gain.linearRampToValueAtTime(VOL, ac.currentTime + 0.02); s.connect(v); v.connect(bgm); s.start(0, HEAD[n] || 0); now = { n, s, v }; }).catch(() => {});
+    if (FILE) { const el = new Audio(url(n)); el.currentTime = HEAD[n] || 0; if (LOOP[n]) el.onended = () => { el.currentTime = HEAD[n] || 0; el.play().catch(() => {}); }; el.volume = Math.min(1, power(n) * 0.5 * songGain()); el.play().catch(() => {}); now = { n, el }; return; }
+    load(n).then(b => { if (song !== n || now) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; if (LOOP[n]) { s.loop = true; [s.loopStart, s.loopEnd] = LOOP[n]; } v.gain.setValueAtTime(0, ac.currentTime); v.gain.linearRampToValueAtTime(power(n), ac.currentTime + 0.02); s.connect(v); v.connect(bgm); s.start(0, HEAD[n] || 0); now = { n, s, v }; }).catch(() => {});
   }
   // 画面を見ていない間は、鳴らさない
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { ac.suspend().catch(() => {}); if (now && now.el) now.el.pause(); } else { ac.resume().catch(() => {}); if (now && now.el) now.el.play().catch(() => {}); } });
