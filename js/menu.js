@@ -40,7 +40,7 @@
     get room() { return this.app.room; }
     get inRoom() { return !!this.room.link; }
     get typing() { return document.activeElement?.tagName === 'INPUT'; }
-    face(id) { return h('img', { style: `--c:#${MB.characters.INFO.find(c => c.id === id).color.toString(16).padStart(6, '0')}`, src: this.app.view.pics.chars[id], alt: '', draggable: false }); }
+    face(id) { return h('img', { src: this.app.view.pics.chars[id], alt: '', draggable: false }); }
 
     open(name, { title = '', sub = '', back = null, focus = null, wait = 0.15, look = ['art', []] }, ...body) {
       this.app.enter(); MB.sound.music(['title', 'list modes', 'list sound'].includes(name) ? 'title' : 'menu', name === 'list modes' ? 'menu' : ''); this.name = this.root.className = name; this.app.view.show.look(...look); this.back = back; this.readyAt = performance.now() + wait * 1000;
@@ -57,7 +57,7 @@
     }
     big(color, name, text, onclick, faces = []) { return h('button.big', { style: `--c:${color}`, onclick }, faces.length > 0 && h('span.faces', {}, faces.map(id => this.face(id))), h('b', {}, name), h('small', {}, text)); }
     modes(at = 0) {
-      const list = [this.big('#ffc61a', 'ひとりであそぶ', 'コンピューター1〜3人と対戦', () => this.chars(), [this.set.p1]), this.big('#43d17c', 'オンライン', '友だちとリアルタイムで対戦。4人まで', () => this.online(), ['ebi', 'ninja'])];
+      const list = [this.big('#ffc61a', 'ひとりであそぶ', 'コンピューター1〜3人と対戦', () => this.chars(), [this.set.p1]), this.big('#43d17c', 'オンライン', '友だちとリアルタイムで対戦。4人まで', () => this.online(), ['ninja', 'ebi'])];
       const sound = h('button.sub', { onclick: () => this.volume() }, '音の大きさ');
       this.open('list modes', { title: 'モードをえらぶ', back: () => this.title(), focus: list[at] || sound }, list, h('div.extra', {}, h('button.sub', { onclick: () => this.app.help() }, 'アイテム説明'), sound));
     }
@@ -67,7 +67,7 @@
       const online = this.inRoom, name = h('h2', {}), start = online ? this.room.me.char : this.set.p1, back = () => (online ? this.roomPage() : this.modes(0)); let now = start, before = null; // タッチでは、1回目で選び、もう1回で決まる
       const pick = id => { now = id; name.textContent = MB.characters.INFO.find(c => c.id === id).name; for (const t of tiles) t.classList.toggle('picked', t.dataset.id === id); this.app.view.show.look('pick', [id]); };
       const go = () => { this.set.p1 = now; this.app.save(); if (!online) { this.solo(); return; } if (now !== this.room.me.char) this.room.pick(now); this.roomPage(); };
-      const tiles = MB.characters.INFO.map(c => { const b = h('button.tile', { ariaLabel: c.name, title: c.name, onpointerdown: e => { before = e.pointerType === 'mouse' ? c.id : now; }, onfocus: () => pick(c.id), onclick: () => { const same = before === null || before === c.id; before = null; pick(c.id); if (same) go(); } }, this.face(c.id)); b.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0')); b.dataset.id = c.id; return b; });
+      const tiles = MB.characters.INFO.map(c => { const b = h('button.tile', { ariaLabel: c.name, title: c.name, onpointerdown: e => { before = e.pointerType === 'mouse' ? c.id : now; }, onfocus: () => pick(c.id), onclick: () => { const same = before === null || before === c.id; before = null; pick(c.id); if (same) go(); } }, this.face(c.id)); b.dataset.id = c.id; return b; });
       this.free = () => { if (!online) return; const used = this.room.players.filter(p => p.id !== this.room.my).map(p => p.char); tiles.forEach(b => { b.disabled = used.includes(b.dataset.id); }); if (used.includes(now)) pick(this.room.me.char); }; this.free();
       this.open('cars', { sub: online ? 'オンライン' : 'ひとりであそぶ', title: 'キャラをえらぶ', back, focus: tiles.find(t => t.dataset.id === start), look: ['pick', [start]] },
         h('div.grid', {}, tiles), h('aside', {}, name, h('p', {}, '見た目だけのちがいで、強さはみんな同じです'), h('button.go', { onclick: go, tabIndex: -1 }, 'けってい'))); pick(start);

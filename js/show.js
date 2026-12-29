@@ -19,26 +19,28 @@
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.16, 48), new THREE.MeshStandardMaterial({ color: 0x243a68, roughness: 0.8 })), edge = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.032, 10, 64).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23c }));
     base.position.y = -0.08; base.receiveShadow = true; disc.add(base, edge);
 
-    let kind = '', cast = [], key = '', time = 0, wait = 0, fill = false; // fill: 1人の絵を、横長の画面で右いっぱいに出す
+    let kind = '', cast = [], key = '', spin = 0, wait = 0, fill = false; // fill: 1人の絵を、横長の画面で右いっぱいに出す
     /** what: room(部屋の顔ぶれ) / pick(1人だけ大きく) / art(1枚の絵を使う画面。描かない) */
     function look(what, ids) {
       const wide = !!document.querySelector('#menu.solo'), now = what + ids.join() + wide; if (now === key) return; fill = wide; key = now; const fresh = cast.join() !== ids.join() || kind !== what; kind = what; cast = ids; size = '';
       clearTimeout(wait); wait = setTimeout(() => cast.forEach(id => chars[id].load()), what === 'pick' ? 150 : 0); // つぎつぎに見ている間は、読まない
-      if (fresh) for (const id in chars) { const r = chars[id].root, i = ids.indexOf(id); scene.add(r); r.visible = i >= 0; r.scale.setScalar(1); r.rotation.set(0, 0, 0); chars[id].carry = false; chars[id].set(what === 'pick' || i % 3 === 0 ? 'win' : 'idle'); }
+      if (fresh) spin = 0; // だれを選んでも、正面から回り始める
+      if (fresh) for (const id in chars) { const r = chars[id].root, i = ids.indexOf(id); scene.add(r); r.visible = i >= 0; r.scale.setScalar(1); r.rotation.set(0, 0, 0); chars[id].carry = false; chars[id].set(what !== 'pick' && i % 3 === 0 ? 'win' : 'idle'); }
     }
     let size = '';
     function place(w, h) {
       const now = w + 'x' + h; if (now === size) return; size = now;
+      const panel = fill && document.querySelector('.solo .sheet'), side = panel ? 1 - panel.getBoundingClientRect().right / w : 0; // 真ん中のパネルの右に空いている幅(0〜1)
       const tall = h > w, pick = kind === 'pick', spots = (tall ? TALL : WIDE)[cast.length] || WIDE[4];
       set.visible = !pick; disc.visible = pick; steps.visible = !pick && tall && cast.length > 2;
       cast.forEach((id, i) => { const [x, y, z, r] = pick ? [0, 0, 0, 0.1] : spots[i], c = chars[id].root; c.position.set(x, y, z); c.rotation.y = r; });
       // need: 絵の中に必ず入れる幅と高さ。at: 絵の真ん中を、画面のどこに置くか(0〜1)
-      const need = pick ? [1.8, 2.25] : tall ? [3.1, 3.1] : [5.4, 2.6], at = pick ? (tall ? [0.5, 0.27] : fill ? [0.8, 0.52] : [0.76, 0.36]) : tall ? [0.5, 0.27] : [0.74, 0.36], area = pick ? (tall ? [1, 0.32] : fill ? [0.38, 0.74] : [0.42, 0.56]) : tall ? [1, 0.36] : [0.62, 0.62];
+      const need = pick ? [1.8, 2.25] : tall ? [3.1, 3.1] : [5.4, 2.6], at = pick ? (tall ? [0.5, 0.27] : fill ? [1 - side / 2, 0.52] : [0.76, 0.36]) : tall ? [0.5, 0.27] : [0.74, 0.36], area = pick ? (tall ? [1, 0.32] : fill ? [side * 0.9, 0.74] : [0.42, 0.56]) : tall ? [1, 0.36] : [0.62, 0.62];
       const t = 2 * Math.tan(camera.fov * Math.PI / 360), d = Math.max(need[1] / area[1] / t, need[0] / area[0] / t * h / w), mid = pick ? 0.9 : tall && cast.length > 2 ? 1.2 : 0.85;
       camera.aspect = w / h; camera.clearViewOffset(); const up = pick ? 0.16 : 0.13; camera.position.set(0, mid + d * Math.sin(up), d * Math.cos(up) + 0.6); camera.lookAt(0, mid, 0.6); camera.far = d + 40; camera.near = Math.max(0.5, d - 12);
       camera.setViewOffset(w, h, (0.5 - at[0]) * w, (0.5 - at[1]) * h, w, h);
     }
-    function frame(renderer, dt, w, h) { if (kind === 'art') return; time += dt; place(w, h); for (const id of cast) chars[id].update(dt, 0); if (kind === 'pick') chars[cast[0]].root.rotation.y = 0.1 + Math.sin(time * 0.9) * 0.5; renderer.render(scene, camera); }
+    function frame(renderer, dt, w, h) { if (kind === 'art') return; place(w, h); for (const id of cast) chars[id].update(dt, 0); if (kind === 'pick') chars[cast[0]].root.rotation.y = 0.1 + (spin += dt * 0.7); renderer.render(scene, camera); }
     /** 対戦へもどるとき */
     const leave = () => { key = ''; cast = []; kind = ''; };
     return { look, frame, leave };
