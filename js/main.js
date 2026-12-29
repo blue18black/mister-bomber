@@ -6,7 +6,7 @@
   const TOUCH = matchMedia('(pointer: coarse)').matches;
   if (TOUCH) body.classList.add('touch');
 
-  const set = { name: '', p1: 'mister', cpu: '3', fill: '1', level: 'normal', goal: '2', stage: 'random' }, OK = { p1: INFO.map(c => c.id), cpu: ['1', '2', '3'], fill: ['0', '1'], level: ['weak', 'normal', 'strong'], goal: ['1', '2', '3', '5'], stage: ['random', ...R.STAGES.map(m => m.id)] };
+  const set = { name: '', p1: 'owabi', cpu: '3', fill: '1', level: 'normal', goal: '2', stage: 'random' }, OK = { p1: INFO.map(c => c.id), cpu: ['1', '2', '3'], fill: ['0', '1'], level: ['weak', 'normal', 'strong'], goal: ['1', '2', '3', '5'], stage: ['random', ...R.STAGES.map(m => m.id)] };
   const save = () => { try { localStorage.setItem('mrbomber-set', JSON.stringify(set)); } catch { /* 保存できない設定でも遊べる */ } };
   try { const old = JSON.parse(localStorage.getItem('mrbomber-set') || '{}'); for (const k in OK) if (OK[k].includes(old[k])) set[k] = old[k]; if (typeof old.name === 'string') set.name = old.name; } catch { /* 同上 */ }
 
@@ -17,7 +17,7 @@
   const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> E（パンチなど）<br><b>一時停止</b> P';
   /* 対戦からメニューへ移る */
   function enter() {
-    if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear();
+    if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; MB.sound.quiet(false); body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear();
   }
 
   /* ---- アイテム説明(タイトルと一時停止から開く) ---- */
@@ -33,9 +33,16 @@
   }
 
   /* ---- 対戦 ---- */
-  function begin() {
-    const rest = INFO.map(c => c.id).filter(id => id !== set.p1); net = null; s = null;
-    prepare([{ char: set.p1, me: true, name: 'あなた', label: 'あなた' }, ...rest.slice(0, +set.cpu).map(c => ({ char: c, name: who(c).name }))], +set.goal); round();
+  let order = [];
+  /** ひとりの相手を決めて、先に読んでおく */
+  function warm() { order = INFO.map(c => [Math.random(), c.id]).sort((a, b) => a[0] - b[0]).map(a => a[1]).filter(id => id !== set.p1); view.need([set.p1, ...order.slice(0, 3)]); }
+  /** still: まだ始めてよいか。読んでいる間に画面をもどったら、始めない */
+  async function begin(still = () => true) {
+    if (!order.length || order.includes(set.p1)) warm(); await view.need([set.p1]); const rest = [], left = order.slice(), n = +set.cpu;
+    while (rest.length < n && left.length) { const some = left.splice(0, n - rest.length), ok = await view.need(some); rest.push(...some.filter((_, i) => ok[i])); } // 電波がなくて読めないキャラは、読めるキャラにかえる
+    for (const id of order) if (rest.length < n && !rest.includes(id)) rest.push(id); if (!still()) return;
+    order = [...rest, ...order.filter(id => !rest.includes(id))]; net = null; s = null;
+    prepare([{ char: set.p1, me: true, name: 'あなた', label: 'あなた' }, ...rest.map(c => ({ char: c, name: who(c).name }))], +set.goal); round();
   }
   function prepare(list, goal) { roster = list; roster.goal = goal; menu.close(); document.activeElement?.blur?.(); wins = roster.map(() => 0); body.dataset.mode = 'play'; body.classList.toggle('net', !!net); $('home').textContent = net ? '部屋を出る' : 'タイトルへ'; $('pause').setAttribute('aria-label', net ? 'メニュー' : '一時停止'); buildChips(); }
   function round() {
@@ -110,7 +117,7 @@
   function pause(on) {
     if (on === paused || !['play', 'ready', 'result', 'end'].includes(phase) || (on && phase === 'end')) return;
     paused = on; body.classList.toggle('paused', on); MB.input.clear(); $('again').textContent = 'つづける'; $('pause').setAttribute('aria-pressed', on); if (net) return;
-    if (on || phase === 'play') MB.sound.music(on ? '' : hurry ? 'hurry' : s.map); if (on) { kept = [now[0], now[1], sayT, now[3]]; say('一時停止'); } else say(...kept);
+    MB.sound.quiet(on); if (on) { kept = [now[0], now[1], sayT, now[3]]; say('一時停止'); } else say(...kept);
   }
   const leave = () => { if (net) { room.leave(); menu.online(); } else menu.title(); };
 
@@ -142,19 +149,20 @@
     document.fonts?.load('40px MrTitle', '勝').catch(() => {}); // 大きい文字の字体を、使う前に読んでおく
     view = MB.v = await MB.view.create(THREE, $('view'), TOUCH);
     room = new MB.online.Room(app);
-    menu = new MB.menu.Menu({ set, save, room, view, begin, help, enter, touch: TOUCH, mute: () => mute() }); $('guide').innerHTML = KEYS;
+    menu = new MB.menu.Menu({ set, save, room, view, begin, warm, help, enter, touch: TOUCH }); $('home').before(...MB.menu.volumes()); $('guide').innerHTML = KEYS;
     $('again').onclick = () => { $('again').blur(); if (paused) pause(false); else if (net) { room.quit(); menu.roomPage(); } else begin(); };
     document.querySelectorAll('.help').forEach(b => { b.onclick = () => { b.blur(); MB.sound.play('ui'); help(); }; });
     $('itemsclose').onclick = () => $('items').close(); $('items').onclick = e => { if (e.target === $('items')) $('items').close(); }; // 外側を押しても閉じる
     $('home').onclick = leave; $('pause').onclick = () => { $('pause').blur(); pause(!paused); };
     const mute = () => { const m = MB.sound.muted; $('mute').setAttribute('aria-pressed', m); $('mute').setAttribute('aria-label', m ? '音を出す' : '音を消す'); };
-    $('mute').onclick = () => { MB.sound.toggle(); mute(); $('mute').blur(); }; mute();
+    $('mute').onclick = () => { MB.sound.toggle(); $('mute').blur(); }; document.addEventListener('volume', mute); mute();
     MB.input.setup($('pad'), $('bomb'), $('act'));
     for (const n of ['pointerdown', 'keydown']) addEventListener(n, MB.sound.wake, true);
     addEventListener('keydown', e => {
       if ($('items').open) return; if (body.dataset.mode !== 'play') { menu.key(e); return; }
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) pause(!paused); return; }
-      if (e.code === 'KeyM' && !e.repeat) { MB.sound.toggle(); mute(); return; }
+      if (e.code === 'KeyM' && !e.repeat) { MB.sound.toggle(); return; }
+      const side = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code]; if (paused && side && e.target.adjust) { e.preventDefault(); e.target.adjust(side); return; } // 一時停止中の音量
       if ((paused || phase === 'end') && e.target.closest?.('button')) return; // ボタンを選んでいるときの Enter は、ボタンのもの
       if (MB.input.key(e, true)) e.preventDefault();
     });

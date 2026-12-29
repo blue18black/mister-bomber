@@ -6,7 +6,7 @@
 <canvas id="out"></canvas>
 <script src="../js/config.js"></script><script src="../js/rules.js"></script><script src="../js/characters.js"></script><script src="../js/models.js"></script>
 <script>
-import('three').then(T => {
+import('three').then(async T => {
   const TALL = location.search.includes('tall'), SQUARE = location.search.includes('square'), W = TALL ? 1200 : SQUARE ? 1700 : 2400, H = TALL ? 2400 : SQUARE ? 1900 : 1350, out = document.getElementById('out'), x = out.getContext('2d'); out.width = W; out.height = H;
   const rnd = MB.rules.rng(11), R = (a, b) => a + rnd() * (b - a), parts = MB.models.build(T);
   const cx = W / 2, cy = H * (TALL ? 0.58 : SQUARE ? 0.62 : 0.6); // 爆発の中心。線も、飛んでくる物も、ここから手前へ向かう
@@ -22,26 +22,30 @@ import('three').then(T => {
   const put = (to, name, [px, py, pz], [rx, ry, rz], k) => { const g = new T.Group(); for (const p of parts[name]) { const m = new T.Mesh(p.geometry, p.material); m.castShadow = m.receiveShadow = true; g.add(m); } g.position.set(px, py, pz); g.rotation.set(rx, ry, rz); g.scale.setScalar(k); to.add(g); return g; };
   for (let k = 0; k < 9; k++) for (const s of [-1, 1]) { put(floor, k % 2 ? 'pillar' : 'soft', [s * (3.6 + (k % 3) * 0.12), 0, 2.4 - k * 1.5], [0, 0, 0], 1.25); if (k % 3 !== 1) put(floor, 'soft', [s * 5.1, 0, 2 - k * 1.5], [0, 0, 0], 1.25); }
 
-  // 走る・とびかかる姿勢。腕は [前, 開き]
-  const hero = (id, at, turn, size, p) => {
-    const c = MB.characters.create(T, id), b = c.bones; c.still(p.pose || 'idle', p.t || 0.6, 0);
-    b.torso.rotation.set(p.lean ?? 0.2, p.twist || 0, p.sway || 0); b.head.rotation.set(p.nod ?? -0.2, -(p.twist || 0) * 0.8, p.tilt || 0);
-    b.armL.rotation.set(-p.aL[0], 0, p.aL[1]); b.armR.rotation.set(-p.aR[0], 0, -p.aR[1]); b.legL.rotation.x = -p.lL; b.legR.rotation.x = -p.lR; b.footL.rotation.x = -0.2; b.footR.rotation.x = 0.35;
-    c.root.position.set(...at); c.root.rotation.set(p.pitch || 0, turn, p.roll || 0); c.root.scale.setScalar(size); cast.add(c.root); return c;
+  // [名前, 場所, 向き, 大きさ, 動き, その瞬間の秒, 前後の傾き, 左右の傾き]
+  const TEAM = TALL ? [
+    ['owabi', [-0.5, 0.05, 2.7], 0.35, 1.08, 'run', 1, 0.1, 0.1], ['ebi', [0.58, 0.22, 2.3], -0.35, 1.05, 'run', -1, 0.1, -0.12],
+    ['banana', [-1.22, 0.5, 1.0], 0.35, 1.12, 'lose', 0.14, 0.1, 0.16], ['ninja', [1.3, 0.85, 0.9], -0.4, 1.15, 'walk', 0.14, 0.28, -0.14],
+    ['liberty', [-0.3, 1.25, -0.4], 0.1, 1.15, 'walk', 0.42, 0.1, 0.05], ['kishi', [0.8, 1.75, -0.7], -0.2, 1.15, 'win', 0.16, 0.1, -0.1], ['oshi', [-1.7, 2.2, -1.0], 0.3, 1.2, 'win', 0.14, 0.05, 0.14], ['demae', [2.05, 2.5, -1.5], -0.3, 1.2, 'lose', 0.14, 0.05, -0.12]
+  ] : [
+    ['owabi', [-1.52, 0, 3.0], 0.42, 1.08, 'run', 1, 0.1, 0.12], ['ebi', [1.54, 0, 2.95], -0.42, 1.04, 'run', -1, 0.1, -0.12],
+    ['banana', [-2.62, 0.2, 2.1], 0.42, 1.1, 'lose', 0.14, 0.12, 0.16], ['ninja', [2.62, 0.5, 2.05], -0.45, 1.12, 'walk', 0.14, 0.28, -0.16],
+    ['kishi', [-1.3, 0, -1.1], 0.2, 1.12, 'win', 0.16, 0.1, 0.06], ['liberty', [1.3, 0, -1.1], -0.15, 1.12, 'walk', 0.42, 0.1, -0.05],
+    ['oshi', [-3.3, 1.15, 0.6], 0.42, 1.15, 'win', 0.14, 0.08, 0.14], ['demae', [3.75, 1.0, 0.6], -0.42, 1.12, 'lose', 0.14, 0.08, -0.1], ['bou', [0.02, 0, -2.6], 0.1, 1.2, 'lose', 0.14, 0, 0.05]
+  ];
+  // 全力で走る姿。k が 1 なら右足が前、-1 なら左足が前。骨を、体の横向きの軸でまげる(＋が前へ)
+  const run = (c, k) => {
+    const v = new T.Vector3(), q = new T.Quaternion(), p = new T.Quaternion();
+    const bend = (n, a, axis = [1, 0, 0]) => { const b = c.root.getObjectByName(n); if (!b) return; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(p); v.set(...axis).applyQuaternion(p.clone().invert()); b.quaternion.premultiply(q.setFromAxisAngle(v, a)); };
+    const [f, r] = k > 0 ? ['R', 'L'] : ['L', 'R'];
+    bend('thigh' + f, -1.25); bend('shin' + f, 1.25); bend('thigh' + r, 0.75); bend('shin' + r, 0.95); bend('spine', 0.12); bend('chest', 0.12); bend('chest', 0.25 * k, [0, 1, 0]); bend('head', -0.22); bend('head', -0.22 * k, [0, 1, 0]);
+    bend('arm' + r, -0.95); bend('fore' + r, -1.45); bend('arm' + f, 0.95); bend('fore' + f, -1.35);
   };
-  const fist = [1.62, 0.2], back = [-0.95, 0.5], up = [2.5, 0.35];
+  await Promise.all(TEAM.map(async ([id, at, turn, size, name, t, pitch, roll]) => { const c = MB.characters.create(T, id, `../models/${id}.js`); await c.load(); c.still(name === 'run' ? 'idle' : name, name === 'run' ? 0.5 : t); if (name === 'run') run(c, t); c.root.rotation.order = 'ZXY'; c.root.position.set(...at); c.root.rotation.set(pitch, turn, -roll); c.root.scale.setScalar(size); cast.add(c.root); }));
   if (TALL) {
-    hero('mister', [-0.4, 0.02, 2.5], 0.2, 1, { aL: back, aR: fist, lL: 1.0, lR: -0.95, lean: 0.24, twist: 0.22, roll: 0.1, nod: -0.24 });
-    hero('mimi', [0.6, 0.42, 1.8], -0.22, 1, { aL: fist, aR: back, lL: -0.9, lR: 1.0, lean: 0.2, twist: -0.2, roll: -0.14, nod: -0.22 });
-    hero('gantetsu', [-1.02, 1.5, 0.2], 0.25, 1.05, { aL: up, aR: back, lL: 0.9, lR: -0.8, roll: 0.05 });
-    hero('zaur', [0.85, 2.2, -0.4], -0.25, 1.05, { aL: [0.6, 1.5], aR: [0.6, 1.5], lL: 0.7, lR: -0.6, roll: -0.12, lean: 0.1 });
     put(cast, 'bomb', [0.27, -0.05, 3.6], [0.5, 0.5, -0.5], 0.5); put(cast, 'bomb', [-0.2, 2.35, 0.6], [0.4, 0, 0.5], 0.6);
     put(cast, 'soft', [2.0, 3.2, -1.6], [0.7, 0.5, 0.6], 0.7); put(cast, 'soft', [-1.9, 3.9, -1.6], [0.4, 0.9, -0.5], 0.7); put(cast, 'itemFire', [-0.5, -0.4, 3.9], [0.35, 0.4, 0.35], 0.42);
   } else {
-    hero('mister', [-1.12, 0.0, 2.75], 0.22, 1.02, { aL: back, aR: fist, lL: 1.0, lR: -0.95, lean: 0.24, twist: 0.24, roll: 0.12, nod: -0.22 });
-    hero('mimi', [1.12, 0.14, 2.75], -0.24, 1.02, { aL: fist, aR: back, lL: -0.9, lR: 1.0, lean: 0.22, twist: -0.24, roll: -0.12, nod: -0.22 });
-    hero('gantetsu', [-2.75, 0.3, 1.5], 0.36, 1.12, { aL: up, aR: back, lL: 0.9, lR: -0.8, roll: 0.08 });
-    hero('zaur', [2.75, 0.55, 1.5], -0.36, 1.12, { aL: [0.6, 1.5], aR: [0.6, 1.5], lL: 0.7, lR: -0.6, roll: -0.14, lean: 0.1 });
     put(cast, 'bomb', [0.05, -0.02, 4.0], [0.5, 0.4, -0.45], 0.6); put(cast, 'bomb', [-1.95, 2.05, 1.2], [0.3, 0, 0.6], 0.6); put(cast, 'bomb', [-0.72, 0.45, 0.6], [0.3, 0, 0.4], 0.62);
     put(cast, 'soft', [2.0, 2.1, 1.2], [0.7, 0.5, 0.6], 0.55); put(cast, 'soft', [-3.6, 2.4, 0], [0.4, 0.9, -0.5], 0.8); put(cast, 'soft', [3.9, 2.6, -0.4], [0.9, 0.2, 0.7], 0.8); put(cast, 'itemFire', [-1.25, -0.22, 4.1], [0.35, 0.35, 0.35], 0.42); put(cast, 'itemSpeed', [1.3, -0.2, 4.1], [0.4, -0.4, -0.35], 0.4);
   }

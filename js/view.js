@@ -80,13 +80,14 @@
     const spark = batch([{ geometry: new THREE.SphereGeometry(0.07, 10, 8), material: basic({ color: 0xffb52e }) }], 40, false);
 
     /* キャラクター */
-    const chars = {};
+    const chars = {}, faceOf = id => `images/chars/${id}.webp`;
+    /** 使うキャラを読む。返すのは、読めたかどうかの並び */
+    const need = ids => Promise.all(ids.map(id => chars[id].load()));
     for (const { id } of MB.characters.INFO) {
-      if (cfg.characters[id]) try { chars[id] = await M.loadCharacter(THREE, id, cfg.characters[id]); } catch (e) { warn(id, e); }
-      chars[id] = chars[id] || MB.characters.create(THREE, id);
+      chars[id] = MB.characters.create(THREE, id, cfg.characters[id] || `models/${id}.js`, location.protocol === 'file:' ? '' : faceOf(id)); // index.html を直接開いたときは、絵を3Dの中では使えない
       chars[id].root.visible = false; stage.add(chars[id].root);
     }
-    const actors = [];
+    const actors = [], BIG = 1.4, HELD = 1.95; // BIG: 上から見る盤面で見分けやすいように、対戦中は大きくする。HELD: 持ち上げた爆弾は、頭の上
     const hash = i => (i * 0.618) % 1, smooth = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
     const HOLE = 0.09, RING = 0.24; // 炎が消えるどれだけ前から穴があき始めるかと、消えたあと燃えつきるまでの秒数。燃えのこりに当たりはない
     let flames = [], smoke = [], sig = '', time = 0, had = [], burnt = [], drop = {}; // had・burnt: 1つ前の絵のときのアイテムと燃えている箱、drop: 出てくる途中のアイテム
@@ -96,8 +97,8 @@
       for (const a of actors) { a.ch.root.visible = false; tintOf(a.ch, 0); if (a.tag) { stage.remove(a.tag); a.tag.free(); } }
       actors.length = 0; flames = []; smoke = []; last = null; zoom(1); sig = ''; had = s.items.slice(); burnt = []; drop = {};
       s.players.forEach((p, i) => {
-        const info = MB.characters.INFO.find(c => c.id === roster[i].char), ch = chars[info.id];
-        ch.root.visible = true; ch.root.scale.setScalar(1); ch.set('idle');
+        const info = MB.characters.INFO.find(c => c.id === roster[i].char), ch = chars[info.id]; ch.load();
+        ch.root.visible = true; ch.root.scale.setScalar(BIG); ch.set('idle');
         ch.carry = false;
         const a = { ch, yaw: 0, pop: 1, tag: roster[i].label ? label(THREE, roster[i].label, info.color) : null, gone: 0 };
         if (a.tag) stage.add(a.tag);
@@ -145,7 +146,7 @@
       Object.assign(v, { flat, dx: DIRS[d][0] * far, dz: DIRS[d][1] * far, up: [5, 5, 3, 8][d], far, puffed: 0, last: flat ? 0.14 : 0.55 + far * 0.045 });
     }
     function fly(v, r, x, z) {
-      const u = Math.min(1, v.gone / v.last); r.visible = u < 1; if (v.flat) { r.scale.setScalar(Math.max(0.01, 1 - u)); return; }
+      const u = Math.min(1, v.gone / v.last); r.visible = u < 1; if (v.flat) { r.scale.setScalar(BIG * Math.max(0.01, 1 - u)); return; }
       const at = k => { const e = k * (0.55 + 0.45 * k); return [x + e * v.dx, e * v.up, z + e * v.dz]; }, [tx, y, tz] = at(u); // はじめは少しゆっくり、だんだん速く
       r.position.set(tx, y, tz); r.rotation.set(0, v.yaw + v.gone * 9, 0);
       for (const n = Math.ceil(v.far * 2.6); v.puffed < u * n; v.puffed++) { const [sx, sy, sz] = at(v.puffed / n), k = v.puffed; smoke.push({ x: sx + 0.16 * Math.sin(k * 2.3), y: sy + 0.35, z: sz, a: k * 1.7, size: 0.72 + 0.3 * Math.abs(Math.sin(k * 3.1)), t: 0 }); }
@@ -175,7 +176,7 @@
         if (th.cover(x, z) < 1) spark.put(x + 0.29 * sw, 0.93 * sw, z + 0.02, 0.85 + 0.35 * Math.sin(time * 41 + b.id * 2));
       }
       for (const b of s.air) { const x = mix(b, 'x'), z = mix(b, 'y'), y = mix(b, 'h'); B.bomb.put(x, y, z); spark.put(x + 0.29, y + 0.93, z + 0.02); }
-      s.players.forEach((p, i) => { const v = actors[i]; v.ch.carry = !!p.carry; if (!p.carry || th.cover(p.x, p.y) >= 1) return; const x = mix(p, 'x') + Math.sin(v.yaw) * 0.7, z = mix(p, 'y') + Math.cos(v.yaw) * 0.7; B.bomb.put(x, 0.2, z, 0.95); spark.put(x + 0.28, 1.08, z + 0.02); });
+      s.players.forEach((p, i) => { const v = actors[i]; v.ch.carry = !!p.carry; if (!p.carry || th.cover(p.x, p.y) >= 1) return; const x = mix(p, 'x'), z = mix(p, 'y'); B.bomb.put(x, HELD, z, 0.95); spark.put(x + 0.28, HELD + 0.88, z + 0.02); });
       B.bomb.end(); spark.end();
 
       // 箱から出たアイテムは、ぴょんと跳ねて落ちる。やられた人の物は、その人の所から弧をえがいて飛んでくる
@@ -240,7 +241,7 @@
         v.yaw += diff * (1 - Math.exp(-dt * (p.alive && !won ? 24 : 9)));
         const moved = v.x == null ? 0 : Math.hypot(x - v.x, z - v.z); v.x = x; v.z = z;
         r.position.set(x, 0, z); r.rotation.set(0, v.yaw, 0); v.pop = Math.min(1, v.pop + dt / 0.18);
-        const hid = p.alive ? th.cover(x, z) : 0; if (p.alive) { r.visible = hid < 2; const k = 0.25 + 0.75 * v.pop; r.scale.set(k, k * (1 - 0.42 * Math.min(1, hid)), k); } else if (!v.gone) { r.visible = true; r.scale.setScalar(1); } // 屋根の下では、かがんで隠れる
+        const hid = p.alive ? th.cover(x, z) : 0; if (p.alive) { r.visible = hid < 2; const k = BIG * (0.25 + 0.75 * v.pop); r.scale.set(k, k * (1 - 0.58 * Math.min(1, hid)), k); } else if (!v.gone) { r.visible = true; r.scale.setScalar(BIG); } // 屋根の下では、かがんで隠れる
         v.ch.update(dt, Math.min(0.3, moved));
         if (!p.alive && v.last) { v.gone += dt; fly(v, r, x, z); }
         tintOf(v.ch, p.alive && p.sick ? 0.5 + 0.5 * Math.sin(time * 9) : 0);
@@ -275,11 +276,11 @@
       s2.remove(obj); if (back) back.add(obj); obj.visible = seen; obj.position.copy(pos); obj.rotation.y = rot; size = ''; return url;
     }
     const pics = { chars: {}, items: {} };
-    for (const id in chars) { chars[id].update(0.6, 0); pics.chars[id] = picture(chars[id].root, [0, 1.25, 6], [0, 1.18, 0], id === 'mimi' ? 17.5 : 15); }
+    for (const id in chars) pics.chars[id] = faceOf(id);
     for (const k of R.ITEMS) { const grp = new THREE.Group(); parts[KEY[k]].forEach(p => grp.add(new THREE.Mesh(p.geometry, p.material))); pics.items[k] = picture(grp, [0, 3.2, 4.6], [0, 0.36, 0], 11); }
 
     const show = MB.show.create(THREE, parts, chars, light), menu = (dt, w, h) => { const key = 'menu' + [w, h, ratio]; if (size !== key) { size = key; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); } show.frame(renderer, dt, w, h); };
-    return { show, menu, THREE, renderer, scene, camera, stage, chars, actors, reset, handle, frame, fit, setRatio, get ratio() { return ratio; }, set drama(on) { drama = on; }, get last() { return last ? (last.t < HOLD ? 'slow' : 'go') : ''; }, pics };
+    return { need, show, menu, THREE, renderer, scene, camera, stage, chars, actors, reset, handle, frame, fit, setRatio, get ratio() { return ratio; }, set drama(on) { drama = on; }, get last() { return last ? (last.t < HOLD ? 'slow' : 'go') : ''; }, pics };
   }
 
   function rounded(THREE, w, r) {
@@ -298,7 +299,7 @@
     const maps = [draw(false), draw(true)], s = new THREE.Sprite(new THREE.SpriteMaterial({ map: maps[0], depthTest: false })); s.scale.set(1.5 * w / 192, 0.75, 1); s.renderOrder = 9;
     // 奥の段では、頭の上だと画面の外に切れるので、足もとに出す
     const half = s.scale.x / 2; // 長い名前が、画面の横に切れないようにする
-    s.place = (x, z) => { x = Math.max(half - 1.1, Math.min(W + 0.1 - half, x)); const low = z < 2; s.material.map = maps[+low]; if (low) s.position.set(x, 0, z + 1); else s.position.set(x, 2.35, z); };
+    s.place = (x, z) => { x = Math.max(half - 1.1, Math.min(W + 0.1 - half, x)); const low = z < 2; s.material.map = maps[+low]; if (low) s.position.set(x, 0, z + 1); else s.position.set(x, 2.7, z); };
     s.free = () => { maps.forEach(m => m.dispose()); s.material.dispose(); };
     return s;
   }

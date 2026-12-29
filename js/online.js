@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const MB = g.MB, R = MB.rules, S = MB.sync, INFO = MB.characters.INFO;
-  const VERSION = 2, MAX = 4, MAPS = ['random', ...R.STAGES.map(m => m.id)], GOALS = ['1', '2', '3', '5'], LEVELS = ['weak', 'normal', 'strong'];
+  const VERSION = 3, MAX = 4, MAPS = ['random', ...R.STAGES.map(m => m.id)], GOALS = ['1', '2', '3', '5'], LEVELS = ['weak', 'normal', 'strong'];
   const ERRORS = {
     offline: 'つながりませんでした。インターネットの接続を確かめて、もう一度お試しください',
     nobody: 'その番号の部屋は見つかりませんでした。番号を確かめてください',
@@ -91,6 +91,8 @@
     _free(char, id) { const used = this.players.filter(p => p.id !== id).map(p => p.char); return charOf(char) && !used.includes(char) ? char : INFO.map(c => c.id).find(c => !used.includes(c)); }
     pick(char) { if (this.isHost) { this.me.char = this._free(char, 0); this._changed(); } else this.link.send(Object.assign({ k: 'me' }, this._me(), { char })); }
     change(k, v) { if (this.isHost) { this.set[k] = v; this._changed(); } }
+    /** 空いた席に入るコンピューターの順番。全員の画面で同じになり、1回戦うごとに変わる */
+    get spare() { const r = R.rng(+this.code + this.players.reduce((a, p) => a + p.wins, 0) * 7919), list = INFO.map(c => c.id); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list.filter(id => !this.players.some(p => p.char === id)); }
     _changed() { for (const p of this.players) if (p.id) this.link.send({ k: 'room', you: p.id, players: this.players, set: this.set, racing: this.racing }, p.id); this.app.draw(); }
     get url() { const base = location.protocol === 'file:' ? MB.CONFIG.site : location.origin + location.pathname; return `${new URL('join/', base)}?${this.code}`; }
     /** さそう文とリンクを送る。返すのは、ボタンに少しの間だけ出す言葉 */
@@ -104,7 +106,7 @@
     start() {
       if (!this.ready) return;
       const slots = this.players.map(p => ({ id: p.id, name: p.name, char: p.char }));
-      if (this.set.fill === '1') for (const c of INFO) if (slots.length < MAX && !slots.some(p => p.char === c.id)) slots.push({ id: null, name: c.name, char: c.id });
+      if (this.set.fill === '1') for (const id of this.spare.slice(0, MAX - slots.length)) slots.push({ id: null, name: charOf(id).name, char: id });
       this.racing = true; this._changed(); const plan = { slots, goal: +this.set.goal, level: this.set.level, stage: this.set.stage }; this.link.send(Object.assign({ k: 'match' }, plan)); this._match(plan); this.match.next();
     }
     ended(id) { const p = this.players.find(q => q.id === id); if (p) p.wins++; this.racing = false; this._changed(); }

@@ -124,20 +124,5 @@
     gltf.scene.traverse(o => { if (o.isMesh) out.push({ geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), material: o.material }); });
     return out;
   }
-  const NAMES = { idle: /idle|stand|wait/i, walk: /walk|run/i, place: /place|put|drop/i, lose: /lose|die|death|down/i, win: /win|cheer|victory|dance/i };
-  async function loadCharacter(THREE, id, url) {
-    const gltf = await (await loader()).loadAsync(url), model = gltf.scene, root = new THREE.Group();
-    model.updateMatrixWorld(true);
-    const bb = new THREE.Box3().setFromObject(model), size = bb.getSize(new THREE.Vector3()), k = Math.min(1.5 / size.y, 1.1 / Math.max(size.x, size.z));
-    model.scale.multiplyScalar(k); model.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
-    root.add(model); model.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    const mixer = new THREE.AnimationMixer(model), act = {};
-    for (const n in NAMES) { const c = gltf.animations.find(a => NAMES[n].test(a.name)); if (c) { act[n] = mixer.clipAction(c); if (n === 'lose' || n === 'place') { act[n].setLoop(THREE.LoopOnce); act[n].clampWhenFinished = true; } } }
-    let name = '', now = null;
-    const go = n => { const a = act[n] || act.idle; if (a === now) return; if (a) a.reset().fadeIn(0.1).play(); if (now) now.fadeOut(0.1); now = a || null; };
-    const ch = { id, root, glb: true, set(n) { if (n !== name) { name = n; go(n); } }, place() { if (act.place) act.place.reset().fadeIn(0.05).play(), setTimeout(() => act.place.fadeOut(0.1), 280); }, update(dt) { mixer.update(dt); } };
-    ch.set('idle'); return ch;
-  }
-
-  MB.models = { box, build, blocks, THEME, Batch, loadProp, loadCharacter };
+  MB.models = { box, build, blocks, THEME, Batch, loadProp };
 })(typeof window !== 'undefined' ? window : globalThis);

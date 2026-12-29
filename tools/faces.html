@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!-- キャラの顔(images/chars/名前.webp、256px)と、アプリのアイコン(images/app/)を描く道具。?id=名前 で顔、?icon で角のあるアイコン、?icon=round で丸く切られても欠けないアイコン -->
+<html lang="ja"><meta charset="utf-8"><title>顔とアイコンを描く</title><style>body{margin:0;background:#777}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script src="../js/config.js"></script><script src="../js/rules.js"></script><script src="../js/characters.js"></script><script src="../js/models.js"></script>
+<script>
+import('three').then(async T => {
+  const q = new URLSearchParams(location.search), icon = q.get('icon'), id = q.get('id') || 'owabi', S = icon === null ? 512 : 1024;
+  // 顔の真ん中の高さと、写す高さ。頭の長いキャラだけ変える
+  const [mid, tall] = { ebi: [1.36, 0.84], banana: [1.36, 0.84], liberty: [1.26, 0.82], kishi: [1.27, 0.82], snorkel: [1.27, 0.8] }[id] || [1.2, 0.72];
+  const s = new T.Scene(), c = MB.characters.create(T, id, `../models/${id}.js`); await c.load(); c.still('idle', 0.5); s.add(c.root);
+  s.add(new T.HemisphereLight(0xffffff, 0xb8ab98, 2.2)); const sun = new T.DirectionalLight(0xffffff, 1.9); sun.position.set(-3, 5, 6); s.add(sun);
+  const cam = new T.PerspectiveCamera(10, 1, 0.1, 40), gl = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); gl.setSize(S, S);
+  const look = (y, h, x = 0) => { const d = h / 2 / Math.tan(5 * Math.PI / 180); cam.position.set(x, y + d * 0.06, d); cam.lookAt(x, y, 0); };
+  const out = document.createElement('canvas'), x = out.getContext('2d'); out.width = out.height = S;
+  if (icon === null) { c.root.rotation.y = 0.28; look(mid, tall); } else {
+    c.still('lose', 0.14); c.root.rotation.y = 0.12; const g = new T.Group(); for (const p of MB.models.build(T).bomb) g.add(new T.Mesh(p.geometry, p.material)); g.position.set(0.06, 0.53, 0.7); g.rotation.z = -0.12; g.scale.setScalar(0.56); s.add(g);
+    look(icon === 'round' ? 1.08 : 1.07, icon === 'round' ? 1.36 : 0.98, 0.02); s.updateMatrixWorld(true);
+    x.fillStyle = '#f0641e'; x.fillRect(0, 0, S, S); x.fillStyle = '#ffa428'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; x.beginPath(); x.moveTo(S / 2, S * 0.56); x.arc(S / 2, S * 0.56, S, a, a + 0.2618); x.fill(); }
+    const b = x.createRadialGradient(S / 2, S * 0.56, 0, S / 2, S * 0.56, S * 0.5); b.addColorStop(0, '#ffe88a'); b.addColorStop(0.5, '#ffd04acc'); b.addColorStop(1, '#ffb02e00'); x.fillStyle = b; x.fillRect(0, 0, S, S);
+    window.fuse = () => { const v = new T.Vector3(0.29, 0.93, 0.02).applyMatrix4(g.matrixWorld).project(cam), px = (v.x + 1) / 2 * S, py = (1 - v.y) / 2 * S, r = S * (icon === 'round' ? 0.055 : 0.07); x.fillStyle = '#e8330f'; star(px, py, r * 1.5, 0); x.fillStyle = '#fff3b8'; star(px, py, r * 0.95, 0.2); };
+  }
+  function star(px, py, r, a) { x.beginPath(); for (let i = 0; i < 20; i++) { const k = i % 2 ? r * 0.52 : r, t = a + i / 20 * 6.2832; x.lineTo(px + Math.cos(t) * k, py + Math.sin(t) * k); } x.fill(); }
+  gl.render(s, cam); x.drawImage(gl.domElement, 0, 0); if (window.fuse) window.fuse(); document.body.append(out);
+  window.save = (n, type) => { const k = document.createElement('canvas'); k.width = k.height = n; const y = k.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(out, 0, 0, n, n); return k.toDataURL(type, 0.9); }; window.done = true;
+});
+</script></html>

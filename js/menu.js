@@ -14,21 +14,36 @@
   }
   const usable = b => !b.disabled && b.tabIndex >= 0 && b.getClientRects().length > 0;
 
+  /** 音量のボタン2つ。左右のキーか、目盛りを押して変える */
+  function volumes() {
+    return [['bgm', 'おんがく'], ['sfx', 'こうかおん']].map(([kind, label]) => {
+      const marks = Array.from({ length: 10 }, () => h('u')), meter = h('i', {}, marks), zero = h('s', {}, '0'), num = h('em');
+      const set = v => { MB.sound.setVolume(kind, v); if (kind === 'sfx') MB.sound.play('item'); };
+      const b = h('button.volume', { onclick: e => {
+        const r = meter.getBoundingClientRect(); // キーの決定では、1つずつ上げて、最大の次は0へもどる
+        if (zero.contains(e.target)) set(0); else if (e.detail && e.clientX >= r.left - 6) set(Math.max(1, Math.ceil((e.clientX - r.left) / r.width * 10))); else set((MB.sound.volume(kind) + 1) % 11);
+      } }, h('b', {}, label), zero, meter, num);
+      const draw = () => { const v = MB.sound.volume(kind); marks.forEach((m, i) => { m.className = i < v ? 'on' : ''; }); num.textContent = v; b.classList.toggle('off', !v); b.setAttribute('aria-label', `${label}の音量 ${v}`); };
+      b.adjust = d => set(MB.sound.volume(kind) + d);
+      document.addEventListener('volume', function redraw() { if (b.isConnected) draw(); else document.removeEventListener('volume', redraw); }); draw(); return b;
+    });
+  }
+
   class Menu {
     /** app = { set, save(), room, view, begin(), help(), touch, enter() } */
     constructor(app) {
       this.app = app; this.root = $('menu'); this.name = ''; this.back = null; this.readyAt = 0; this.turn = 0;
-      this.root.addEventListener('click', e => { if (performance.now() < this.readyAt) { e.stopPropagation(); e.preventDefault(); return; } const b = e.target.closest('button'); if (b && !b.disabled) MB.sound.play('ui'); }, true); // 開いた直後の押し間違いは無視する
+      this.root.addEventListener('click', e => { if (performance.now() < this.readyAt) { e.stopPropagation(); e.preventDefault(); return; } const b = e.target.closest('button'); if (b && !b.disabled && !b.adjust) MB.sound.play('ui'); }, true); // 開いた直後の押し間違いは無視する
       this.root.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('button'); if (b && usable(b) && b !== document.activeElement && !this.typing) b.focus({ preventScroll: true }); });
     }
     get set() { return this.app.set; }
     get room() { return this.app.room; }
     get inRoom() { return !!this.room.link; }
     get typing() { return document.activeElement?.tagName === 'INPUT'; }
-    face(id) { return h('img', { src: this.app.view.pics.chars[id], alt: '', draggable: false }); }
+    face(id) { return h('img', { style: `--c:#${MB.characters.INFO.find(c => c.id === id).color.toString(16).padStart(6, '0')}`, src: this.app.view.pics.chars[id], alt: '', draggable: false }); }
 
     open(name, { title = '', sub = '', back = null, focus = null, wait = 0.15, look = ['art', []] }, ...body) {
-      this.app.enter(); MB.sound.music(name === 'title' || name === 'list modes' ? 'title' : 'menu', name === 'list modes' ? 'menu' : ''); this.name = this.root.className = name; this.app.view.show.look(...look); this.back = back; this.readyAt = performance.now() + wait * 1000;
+      this.app.enter(); MB.sound.music(['title', 'list modes', 'list sound'].includes(name) ? 'title' : 'menu', name === 'list modes' ? 'menu' : ''); this.name = this.root.className = name; this.app.view.show.look(...look); this.back = back; this.readyAt = performance.now() + wait * 1000;
       this.root.replaceChildren(...(back ? [h('header', {}, h('button.back', { onclick: () => back(), tabIndex: -1, ariaLabel: 'もどる' }), h('h1', {}, sub && h('small', {}, sub), title))] : []), h('main', {}, ...body),
         ...(back && !this.app.touch ? [h('footer', {}, ...[['矢印', 'えらぶ'], ['Enter', 'けってい'], ['Esc', 'もどる']].map(([k, t]) => h('span', {}, h('kbd', {}, k), t)))] : []));
       this.root.hidden = false; (focus || [...this.root.querySelectorAll('button')].find(usable))?.focus({ preventScroll: true });
@@ -42,16 +57,17 @@
     }
     big(color, name, text, onclick, faces = []) { return h('button.big', { style: `--c:${color}`, onclick }, faces.length > 0 && h('span.faces', {}, faces.map(id => this.face(id))), h('b', {}, name), h('small', {}, text)); }
     modes(at = 0) {
-      const list = [this.big('#ffc61a', 'ひとりであそぶ', 'コンピューター1〜3人と対戦', () => this.chars(), [this.set.p1]), this.big('#43d17c', 'オンライン', '友だちとリアルタイムで対戦。4人まで', () => this.online(), ['mimi', 'zaur'])];
-      const sound = h('button.sub', { onclick: () => { MB.sound.toggle(); this.app.mute(); name(); } }), name = () => { sound.textContent = MB.sound.muted ? '音を出す' : '音を消す'; }; name();
-      this.open('list modes', { title: 'モードをえらぶ', back: () => this.title(), focus: list[at] }, list, h('div.extra', {}, h('button.sub', { onclick: () => this.app.help() }, 'アイテム説明'), sound));
+      const list = [this.big('#ffc61a', 'ひとりであそぶ', 'コンピューター1〜3人と対戦', () => this.chars(), [this.set.p1]), this.big('#43d17c', 'オンライン', '友だちとリアルタイムで対戦。4人まで', () => this.online(), ['ebi', 'ninja'])];
+      const sound = h('button.sub', { onclick: () => this.volume() }, '音の大きさ');
+      this.open('list modes', { title: 'モードをえらぶ', back: () => this.title(), focus: list[at] || sound }, list, h('div.extra', {}, h('button.sub', { onclick: () => this.app.help() }, 'アイテム説明'), sound));
     }
+    volume() { const back = () => this.modes(2); this.open('list sound', { title: '音の大きさ', back }, volumes(), h('button.go', { onclick: back }, 'とじる')); }
     /* ひとりであそぶ時の1つめの画面。部屋の「キャラをかえる」からも開く */
     chars() {
       const online = this.inRoom, name = h('h2', {}), start = online ? this.room.me.char : this.set.p1, back = () => (online ? this.roomPage() : this.modes(0)); let now = start, before = null; // タッチでは、1回目で選び、もう1回で決まる
       const pick = id => { now = id; name.textContent = MB.characters.INFO.find(c => c.id === id).name; for (const t of tiles) t.classList.toggle('picked', t.dataset.id === id); this.app.view.show.look('pick', [id]); };
       const go = () => { this.set.p1 = now; this.app.save(); if (!online) { this.solo(); return; } if (now !== this.room.me.char) this.room.pick(now); this.roomPage(); };
-      const tiles = MB.characters.INFO.map(c => { const b = h('button.tile', { ariaLabel: c.name, title: c.name, onpointerdown: e => { before = e.pointerType === 'mouse' ? c.id : now; }, onfocus: () => pick(c.id), onclick: () => { const same = before === null || before === c.id; before = null; pick(c.id); if (same) go(); } }, this.face(c.id)); b.dataset.id = c.id; return b; });
+      const tiles = MB.characters.INFO.map(c => { const b = h('button.tile', { ariaLabel: c.name, title: c.name, onpointerdown: e => { before = e.pointerType === 'mouse' ? c.id : now; }, onfocus: () => pick(c.id), onclick: () => { const same = before === null || before === c.id; before = null; pick(c.id); if (same) go(); } }, this.face(c.id)); b.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0')); b.dataset.id = c.id; return b; });
       this.free = () => { if (!online) return; const used = this.room.players.filter(p => p.id !== this.room.my).map(p => p.char); tiles.forEach(b => { b.disabled = used.includes(b.dataset.id); }); if (used.includes(now)) pick(this.room.me.char); }; this.free();
       this.open('cars', { sub: online ? 'オンライン' : 'ひとりであそぶ', title: 'キャラをえらぶ', back, focus: tiles.find(t => t.dataset.id === start), look: ['pick', [start]] },
         h('div.grid', {}, tiles), h('aside', {}, name, h('p', {}, '見た目だけのちがいで、強さはみんな同じです'), h('button.go', { onclick: go, tabIndex: -1 }, 'けってい'))); pick(start);
@@ -63,7 +79,8 @@
     }
     /** キャラのつぎ。つよさとルールを決めて始める */
     solo() {
-      const go = h('button.go.start', { onclick: () => this.app.begin() }, 'はじめる'), about = h('p.about', {}), tell = () => { about.textContent = MAPS.find(m => m.id === this.set.stage).text; }; tell();
+      this.app.warm();
+      const go = h('button.go.start', { onclick: () => { go.disabled = true; go.textContent = 'よみこみ中…'; this.app.begin(() => go.isConnected); } }, 'はじめる'), about = h('p.about', {}), tell = () => { about.textContent = MAPS.find(m => m.id === this.set.stage).text; }; tell();
       this.open('solo', { sub: 'ひとりであそぶ', title: 'つよさとルール', back: () => this.chars(), focus: go, look: ['pick', [this.set.p1]] },
         h('div.sheet', {}, this.choice('ステージ', 'stage', MAPS.map(m => [m.id, [MB.stage3d.thumb(m.id), h('span', {}, m.name)]]), tell), about, this.choice('つよさ', 'level', Object.entries(LEVEL)), this.choice('コンピューター', 'cpu', ['1', '2', '3'].map(v => [v, v + '人'])), this.choice('先取', 'goal', GOALS.map(v => [v, v + '本'])), go,
           h('p.keys', {}, this.app.touch ? '左のスライドパッドで移動、右の大きいボタンで爆弾、小さいボタンで技' : '移動: 矢印 / WASD  爆弾: スペース  技: E  一時停止: P')));
@@ -106,7 +123,7 @@
       const invite = h('button.invite', { onclick: async () => { const said = await R.invite(this.app.touch); if (!said) return; invite.textContent = said; setTimeout(() => { invite.textContent = 'さそうリンクを送る'; }, 2500); } }, 'さそうリンクを送る');
       const next = (k, all) => R.change(k, all[(all.indexOf(S[k]) + 1) % all.length]), rule = (cls, label, text, f, off) => h(`button.rule.${cls}`, { disabled: !host || !!off, onclick: f }, h('small', {}, label), h('b', {}, text));
       const start = h('button.go.start', { disabled: !R.ready, onclick: () => R.start() }, R.racing ? '対戦中…' : !host ? 'ホストが始めるのを待っています' : R.ready ? 'はじめる' : '友だちを待っています'); if (start.textContent.length > 8) start.classList.add('long');
-      const others = MB.characters.INFO.map(c => c.id).filter(id => !R.players.some(p => p.char === id)), cast = [me.char, ...R.players.filter(p => p !== me).map(p => p.char), ...(cpu ? others : [])];
+      const cast = [me.char, ...R.players.filter(p => p !== me).map(p => p.char), ...(cpu ? R.spare : [])].slice(0, 4);
       this.open('room', { sub: 'オンライン', title: `部屋 ${R.code}`, back: () => { this.cancel(); this.online(); }, focus: R.ready ? start : invite, look: ['room', cast] },
         h('div.party', {}, list, h('div.pair', {}, invite, h('button.mychar', { onclick: () => this.chars() }, 'キャラをかえる'))),
         h('div.plan', {}, h('div.pair', {}, rule('stage', 'ステージ', MAPS.find(m => m.id === S.stage).name, () => next('stage', MAPS.map(m => m.id))), rule('goal', '先取', `${S.goal}本`, () => next('goal', GOALS)), rule('fill', 'あいた席', cpu ? 'CPU' : 'なし', () => next('fill', ['1', '0'])), rule('level', 'CPUのつよさ', LEVEL[S.level], () => next('level', Object.keys(LEVEL)), !cpu)), start));
@@ -124,10 +141,10 @@
       if (this.typing && !['ArrowUp', 'ArrowDown'].includes(e.code)) return;
       const dir = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }[e.code]; if (!dir) { if (e.code === 'Enter' && !this.root.contains(document.activeElement)) { e.preventDefault(); [...this.root.querySelectorAll('button')].find(usable)?.focus(); } return; }
       e.preventDefault(); const all = [...this.root.querySelectorAll('button, input')].filter(usable), now = document.activeElement; if (!all.includes(now)) { all[0]?.focus(); return; }
-      const r = now.getBoundingClientRect(), side = dir === 'left' || dir === 'right', sign = dir === 'left' || dir === 'up' ? -1 : 1; let best = null, cost = 1e9;
+      const r = now.getBoundingClientRect(), side = dir === 'left' || dir === 'right', sign = dir === 'left' || dir === 'up' ? -1 : 1; if (side && now.adjust) { now.adjust(sign); return; } let best = null, cost = 1e9;
       for (const b of all) { if (b === now) continue; const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - r.left - r.width / 2, dy = q.top + q.height / 2 - r.top - r.height / 2, along = (side ? dx : dy) * sign, lined = side ? q.top < r.bottom - 4 && q.bottom > r.top + 4 : q.left < r.right - 4 && q.right > r.left + 4; if (along < 5 || (side && !lined)) continue; const c = along + Math.abs(side ? dy : dx) * (lined ? 0.6 : 2.5); if (c < cost) { cost = c; best = b; } }
       if (best) { best.focus(); MB.sound.play('ui'); }
     }
   }
-  MB.menu = { Menu };
+  MB.menu = { Menu, volumes };
 })(window);

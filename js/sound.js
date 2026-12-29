@@ -2,14 +2,27 @@
 (function (g) {
   'use strict';
   const MB = g.MB = g.MB || {};
-  let ac = null, out = null, noise = null, muted = false;
-  try { muted = localStorage.getItem('mrbomber-mute') === '1'; } catch { /* 保存できない設定でも遊べる */ }
+  let ac = null, out = null, bgm = null, noise = null, quiet = false;
+  /* 音量。音楽と効果音を別々に、0〜10。was は、消す前の大きさ。最初は7 */
+  const vol = { bgm: 7, sfx: 7, was: [7, 7] }, step = v => (Number.isFinite(v) ? Math.max(0, Math.min(10, Math.round(v))) : 7);
+  try {
+    const o = JSON.parse(localStorage.getItem('mrbomber-sound') || 'null');
+    if (o) { vol.bgm = step(o.bgm); vol.sfx = step(o.sfx); if (Array.isArray(o.was)) vol.was = [step(o.was[0]), step(o.was[1])]; } else if (localStorage.getItem('mrbomber-mute') === '1') vol.bgm = vol.sfx = 0; // 前の版で音を消していた人
+  } catch { /* 保存できない設定でも遊べる */ }
+  const silent = () => !vol.bgm && !vol.sfx;
+  const gain = v => (v / 7) ** 1.6; // 7 で元の大きさ。耳に合わせて、小さい側を細かく
+  const songGain = () => gain(vol.bgm) * (quiet ? 0.35 : 1);
+  function level() {
+    if (ac) { out.gain.setTargetAtTime(0.5 * gain(vol.sfx), ac.currentTime, 0.03); bgm.gain.setTargetAtTime(0.5 * songGain(), ac.currentTime, 0.05); }
+    if (now && now.el) { now.el.volume = Math.min(1, VOL * 0.5 * songGain()); now.el.muted = !vol.bgm; }
+    if (ac && !now) start(); // 0 のうちは、曲を読まない
+  }
 
   function wake() {
     if (!ac) {
       const A = g.AudioContext || g.webkitAudioContext; if (!A) return;
-      ac = new A(); out = ac.createGain(); out.gain.value = muted ? 0 : 0.5;
-      const lim = ac.createDynamicsCompressor(); out.connect(lim); lim.connect(ac.destination);
+      ac = new A(); out = ac.createGain(); out.gain.value = 0.5 * gain(vol.sfx); bgm = ac.createGain(); bgm.gain.value = 0.5 * songGain();
+      const lim = ac.createDynamicsCompressor(); out.connect(lim); bgm.connect(lim); lim.connect(ac.destination);
       noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ac.state === 'suspended') ac.resume().catch(() => {});
@@ -59,20 +72,27 @@
   }
   function stop() { if (!now) return; const q = now; now = null; if (q.el) { q.el.pause(); return; } const t = ac.currentTime; q.v.gain.setValueAtTime(VOL, t); q.v.gain.linearRampToValueAtTime(0, t + 0.12); q.s.stop(t + 0.14); }
   function start() {
-    if (!song || !ac || now) return; const n = song;
-    if (FILE) { const el = new Audio(url(n)); el.loop = !!LOOP[n]; el.volume = VOL * 0.5; el.muted = muted; el.play().catch(() => {}); now = { n, el }; return; }
-    load(n).then(b => { if (song !== n || now) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; if (LOOP[n]) { s.loop = true; [s.loopStart, s.loopEnd] = LOOP[n]; } v.gain.value = VOL; s.connect(v); v.connect(out); s.start(); now = { n, s, v }; }).catch(() => {});
+    if (!song || !ac || now || !vol.bgm) return; const n = song;
+    if (FILE) { const el = new Audio(url(n)); el.loop = !!LOOP[n]; el.volume = Math.min(1, VOL * 0.5 * songGain()); el.play().catch(() => {}); now = { n, el }; return; }
+    load(n).then(b => { if (song !== n || now) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; if (LOOP[n]) { s.loop = true; [s.loopStart, s.loopEnd] = LOOP[n]; } v.gain.value = VOL; s.connect(v); v.connect(bgm); s.start(); now = { n, s, v }; }).catch(() => {});
   }
   // 画面を見ていない間は、鳴らさない
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { ac.suspend().catch(() => {}); if (now && now.el) now.el.pause(); } else { ac.resume().catch(() => {}); if (now && now.el) now.el.play().catch(() => {}); } });
+  function save() { level(); try { localStorage.setItem('mrbomber-sound', JSON.stringify(vol)); } catch { /* 同上 */ } document.dispatchEvent(new Event('volume')); }
   const last = {};
   MB.sound = {
     wake,
     /** 曲を変える(空なら止める)。next: このあと使う曲。先に読んでおく */
-    music(n, next) { if (n !== song) { stop(); song = n; start(); } if (next && ac && !FILE) load(next).catch(() => {}); },
+    music(n, next) { if (n !== song) { stop(); song = n; start(); } if (next && ac && !FILE && vol.bgm) load(next).catch(() => {}); },
     get song() { return now ? now.n : ''; },
-    play(n) { if (!ac || muted || ac.state !== 'running') return; const t = ac.currentTime; if (t - (last[n] || -1) < 0.045) return; last[n] = t; S[n](); }, // 同時に重なって、うるさくならないように
-    get muted() { return muted; },
-    toggle() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.5; if (now && now.el) now.el.muted = muted; try { localStorage.setItem('mrbomber-mute', muted ? '1' : '0'); } catch { /* 同上 */ } return muted; }
+    play(n) { if (!ac || !vol.sfx || ac.state !== 'running') return; const t = ac.currentTime; if (t - (last[n] || -1) < 0.045) return; last[n] = t; S[n](); }, // 同時に重なって、うるさくならないように
+    /** kind は bgm か sfx。大きさは 0〜10 */
+    volume: kind => vol[kind],
+    setVolume(kind, v) { vol[kind] = step(v); save(); },
+    /** 一時停止の間は、曲を小さくする */
+    quiet(on) { quiet = on; level(); },
+    get muted() { return silent(); },
+    /** 両方消す。もう一度で、消す前の大きさにもどす */
+    toggle() { if (silent()) [vol.bgm, vol.sfx] = vol.was.some(Boolean) ? vol.was : [7, 7]; else { vol.was = [vol.bgm, vol.sfx]; vol.bgm = vol.sfx = 0; } save(); }
   };
 })(window);
