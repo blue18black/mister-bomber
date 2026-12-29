@@ -99,6 +99,7 @@
     let flames = [], smoke = [], sig = '', time = 0, had = [], burnt = [], drop = {}; // had・burnt: 1つ前の絵のときのアイテムと燃えている箱、drop: 出てくる途中のアイテム
 
     function reset(s, roster) {
+      show.leave(); for (const id in chars) { const o = chars[id].root; stage.add(o); o.visible = false; o.rotation.set(0, 0, 0); }
       for (const a of actors) { a.ch.root.visible = false; tintOf(a.ch, 0); if (a.tag) { stage.remove(a.tag); a.tag.free(); } }
       actors.length = 0; flames = []; smoke = []; last = null; zoom(1); sig = ''; had = s.items.slice(); burnt = []; drop = {};
       s.players.forEach((p, i) => {
@@ -282,7 +283,8 @@
     for (const id in chars) { chars[id].update(0.6, 0); pics.chars[id] = picture(chars[id].root, [0, 1.25, 6], [0, 1.18, 0], id === 'mimi' ? 17.5 : 15); }
     for (const k of R.ITEMS) { const grp = new THREE.Group(); parts[KEY[k]].forEach(p => grp.add(new THREE.Mesh(p.geometry, p.material))); pics.items[k] = picture(grp, [0, 3.2, 4.6], [0, 0.36, 0], 11); }
 
-    return { THREE, renderer, scene, camera, stage, chars, actors, reset, handle, frame, fit, setRatio, get ratio() { return ratio; }, set drama(on) { drama = on; }, get last() { return last ? (last.t < HOLD ? 'slow' : 'go') : ''; }, pics };
+    const show = MB.show.create(THREE, parts, chars, light), menu = (dt, w, h) => { const key = 'menu' + [w, h, ratio]; if (size !== key) { size = key; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); } show.frame(renderer, dt, w, h); };
+    return { show, menu, THREE, renderer, scene, camera, stage, chars, actors, reset, handle, frame, fit, setRatio, get ratio() { return ratio; }, set drama(on) { drama = on; }, get last() { return last ? (last.t < HOLD ? 'slow' : 'go') : ''; }, pics };
   }
 
   function rounded(THREE, w, r) {

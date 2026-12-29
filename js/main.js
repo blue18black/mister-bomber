@@ -1,4 +1,4 @@
-/* 進行: タイトル → ひとり / オンライン → 設定 → 対戦 → 1本ごとの結果 → 優勝。計算は rules / ai、絵は view、部屋は online にまかせる。 */
+/* 進行: メニュー → 対戦 → 1本ごとの結果 → 優勝。計算は rules / ai、絵は view、画面の移り変わりは menu、部屋は online にまかせる。 */
 (function (g) {
   'use strict';
   const MB = g.MB, R = MB.rules, $ = id => document.getElementById(id), body = document.body;
@@ -10,52 +10,14 @@
   const save = () => { try { localStorage.setItem('mrbomber-set', JSON.stringify(set)); } catch { /* 保存できない設定でも遊べる */ } };
   try { const old = JSON.parse(localStorage.getItem('mrbomber-set') || '{}'); for (const k in OK) if (OK[k].includes(old[k])) set[k] = old[k]; if (typeof old.name === 'string') set.name = old.name; } catch { /* 同上 */ }
 
-  let view, s, room, net = null, page = 'title', roster = [], ais = [], wins = [], phase = 'title', clock = 0, acc = 0, last = 0, paused = false, demoSeed = Math.floor(Math.random() * 1e9), chips = [], hurry = false;
+  let view, s, room, net = null, menu, roster = [], ais = [], wins = [], phase = 'title', clock = 0, acc = 0, last = 0, paused = false, chips = [], hurry = false;
   const SICK = { slow: '足が遅い', fast: '速すぎる', nobomb: '置けない', auto: '勝手に置く', weak: '火力が1', short: 'すぐ爆発', reverse: '向きが逆' }, SHOW = ['bomb', 'fire', 'speed', 'kick', 'punch', 'glove'], ONCE = { kick: 1, punch: 1, glove: 1 };
   const seed = () => Math.floor(Math.random() * 2 ** 31);
 
-  /* ---- タイトルと設定。page: title / solo / online / visit(さそうリンクから来た) / missing(その部屋がない) / room ---- */
-  const WHERE = { solo: () => 'ひとりであそぶ', online: () => 'オンライン', visit: () => 'オンライン', missing: () => 'オンライン', room: () => `部屋 ${room.code}` };
-  function open(to, note = '') {
-    page = to; if (body.dataset.mode !== 'title') { phase = 'title'; net = null; MB.sound.music('title'); paused = false; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear(); demo(); }
-    body.dataset.mode = 'title'; body.dataset.page = to; tell(note, true); menu();
-  }
-  function tell(text, bad) { $('note').textContent = text; $('note').classList.toggle('bad', !!bad); }
-  function back() { if (page === 'solo') open('title'); else if (page === 'online') { room.leave(); open('title'); } else if (page !== 'title') { room.leave(); busy(false); open('online'); } }
-  function menu() {
-    if (page === 'title') return;
-    const inRoom = page === 'room', mine = !inRoom || room.isHost, v = inRoom ? Object.assign({ p1: room.me.char }, room.set) : set, taken = inRoom ? room.players.filter(p => p.id !== room.my).map(p => p.char) : [];
-    $('where').textContent = WHERE[page]();
-    document.querySelectorAll('.row').forEach(row => {
-      const k = row.dataset.key; row.hidden = k === (inRoom ? 'cpu' : 'fill');
-      row.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', v[k] === b.dataset.v); b.disabled = k === 'p1' ? taken.includes(b.dataset.v) : !mine || (k === 'level' && inRoom && v.fill === '0'); });
-    });
-    const go = $('start'); go.disabled = inRoom && !room.ready; go.textContent = !inRoom ? 'はじめる' : room.racing ? '対戦中です。終わるまでお待ちください' : mine ? (room.ready ? 'はじめる' : '友だちを待っています') : 'ホストが始めるのを待っています'; go.classList.toggle('long', go.textContent.length > 8);
-    if (inRoom) $('seats').replaceChildren(...Array.from({ length: MB.online.MAX }, (_, i) => seat(room.players[i], v.fill === '1')));
-    $('guide').innerHTML = KEYS; $('keys').innerHTML = TOUCH ? '左のスライドパッドで移動、右の大きいボタンで爆弾、小さいボタンで技。' : KEYS; save();
-  }
-  function seat(p, cpu) {
-    const li = document.createElement('li'); if (!p) { li.className = 'empty'; li.textContent = cpu ? 'CPU' : 'あき'; return li; }
-    li.className = (p.id === room.my ? 'me' : '') + (p.id === 0 || p.wins ? '' : ' plain'); const i = new Image(); i.alt = ''; i.src = view.pics.chars[p.char]; const n = document.createElement('b'), t = document.createElement('small'); n.textContent = p.name; n.style.setProperty('--len', [...p.name].length); t.textContent = [p.id === 0 ? 'ホスト' : '', p.wins ? `優勝${p.wins}回` : ''].filter(Boolean).join(' '); li.append(i, n, t); return li;
-  }
   const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> E（パンチなど）<br><b>一時停止</b> P';
-
-  /* ---- 部屋を作る・入る ---- */
-  const busy = on => { for (const k of ['make', 'enter', 'visitgo', 'own', 'retry']) $(k).disabled = on; };
-  async function connect(label, work, code) {
-    const from = page; busy(true); tell(label);
-    try { if (await work()) { busy(false); open('room'); } } catch (e) { if (page !== from) return; busy(false); if (from === 'visit' && e.message === 'nobody') open('missing'); else tell(MB.online.errorText(e), true); }
-  }
-  const make = () => connect('部屋を作っています…', () => room.create()), join = code => connect('つないでいます…', () => room.join(code));
+  /* 対戦からメニューへ移る */
   function enter() {
-    const code = $('code').value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, '');
-    if (code.length !== 6) { tell('部屋の番号(6けた)を入れてください', true); $('code').focus(); } else join(code);
-  }
-  /* さそうリンクから来たとき。名前を入れて押すだけで入れる。部屋がもうなければ、開いたときに知らせる */
-  let guest = '';
-  function invited(code) {
-    guest = code; $('code').value = code; open('visit'); const at = (text) => { $('found').innerHTML = `${text}<br>部屋 <b>${code}</b>`; }; at('部屋をさがしています…'); const mine = invited.now = {};
-    MB.Link.exists(code).then(found => { if (invited.now !== mine || page !== 'visit' || room.link || $('visitgo').disabled) return; if (found === false) open('missing'); else at(found ? '友だちが部屋で待っています。' : '下のボタンで部屋に入れます。'); });
+    if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear(); MB.sound.music('title');
   }
 
   /* ---- アイテム説明(タイトルと一時停止から開く) ---- */
@@ -70,16 +32,12 @@
     $('items').showModal();
   }
 
-  function demo() { // 後ろで動く見本の試合
-    roster = INFO.map(c => ({ char: c.id })); s = R.create({ count: 4, seed: demoSeed++ }); ais = roster.map((_, i) => MB.ai.create('normal', demoSeed * 7 + i)); acc = 0; clock = 0; view.reset(s, roster);
-  }
-
   /* ---- 対戦 ---- */
   function begin() {
     const rest = INFO.map(c => c.id).filter(id => id !== set.p1); net = null;
     prepare([{ char: set.p1, me: true, name: 'あなた', label: 'あなた' }, ...rest.slice(0, +set.cpu).map(c => ({ char: c, name: who(c).name }))], +set.goal); round();
   }
-  function prepare(list, goal) { roster = list; roster.goal = goal; wins = roster.map(() => 0); body.dataset.mode = 'play'; body.classList.toggle('net', !!net); $('home').textContent = net ? '部屋を出る' : 'タイトルへ'; $('pause').setAttribute('aria-label', net ? 'メニュー' : '一時停止'); buildChips(); }
+  function prepare(list, goal) { roster = list; roster.goal = goal; menu.close(); document.activeElement?.blur?.(); wins = roster.map(() => 0); body.dataset.mode = 'play'; body.classList.toggle('net', !!net); $('home').textContent = net ? '部屋を出る' : 'タイトルへ'; $('pause').setAttribute('aria-label', net ? 'メニュー' : '一時停止'); buildChips(); }
   function round() {
     s = R.create({ count: roster.length, seed: seed() }); ais = roster.map(r => r.me ? null : MB.ai.create(set.level, seed())); ready();
   }
@@ -89,8 +47,8 @@
   }
   /* オンライン: 部屋から呼ばれる */
   const app = {
-    set, page: open, draw() { if (page === 'room' && body.dataset.mode === 'title') menu(); },
-    match(m) { net = m; page = 'room'; paused = false; $('items').close(); prepare(m.slots.map((p, i) => ({ char: p.char, me: i === m.my, name: i === m.my ? 'あなた' : p.name, label: i === m.my ? 'あなた' : p.id === null ? '' : p.name })), m.goal); },
+    set, page: (name, note) => (name === 'room' ? menu.roomPage() : menu.online('', note)), draw: () => menu.draw(),
+    match(m) { net = m; paused = false; $('items').close(); prepare(m.slots.map((p, i) => ({ char: p.char, me: i === m.my, name: i === m.my ? 'あなた' : p.name, label: i === m.my ? 'あなた' : p.id === null ? '' : p.name })), m.goal); },
     round(m) { if (net !== m) return; wins = m.wins.slice(); s = m.s; ready(); },
     gone(i) { const c = chips[i]; if (!net || !c) return; roster[i].name = who(roster[i].char).name; nameOf(c, roster[i].name); c.sig = ''; hud(); }
   };
@@ -131,7 +89,7 @@
   }
 
   const SOUND = { lift: 'lift', throw: 'throw', punch: 'punch', hop: 'hop', land: 'place', stun: 'stun', sick: 'sick', place: 'place', explode: 'explode', item: 'item', kick: 'kick', die: 'die', wall: 'wall' };
-  function show(events) { view.drama = phase !== 'title'; view.handle(s, events); if (phase !== 'title') for (const e of events) if (SOUND[e.type]) MB.sound.play(SOUND[e.type]); }
+  function show(events) { view.drama = true; view.handle(s, events); for (const e of events) if (SOUND[e.type]) MB.sound.play(SOUND[e.type]); }
   function tick() {
     s.players.forEach((p, i) => { if (ais[i]) MB.ai.control(ais[i], s, p); else if (p.alive) MB.input.apply(p); });
     R.step(s); if (s.events.length) { show(s.events); s.events.length = 0; }
@@ -153,7 +111,7 @@
     paused = on; body.classList.toggle('paused', on); MB.input.clear(); $('again').textContent = 'つづける'; $('pause').setAttribute('aria-pressed', on); if (net) return;
     MB.sound.music(on || phase !== 'play' ? '' : 'battle', hurry); if (on) { kept = [now[0], now[1], sayT, now[3]]; say('一時停止'); } else say(...kept);
   }
-  const leave = () => { if (net) { room.leave(); open('online'); } else open('title'); };
+  const leave = () => { if (net) { room.leave(); menu.online(); } else menu.title(); };
 
   /* ---- 毎こま ---- */
   let slow = 0, fast = 0, ending = '';
@@ -161,20 +119,19 @@
     requestAnimationFrame(loop);
     const real = (ms - last) / 1000; last = ms; if (!(real > 0)) return;
     const dt = Math.min(0.1, real);
-    const box = $('stage').getBoundingClientRect(); view.fit(box, innerWidth, innerHeight);
     // 重い端末では、キャラの形はそのままで、画面の細かさだけを下げる
     if (real < 0.2) { if (real > 1 / 42) slow++; else fast++; if (slow + fast >= 90) { if (slow > 50 && view.ratio > 1) view.setRatio(Math.max(1, view.ratio - 0.35)); slow = fast = 0; } }
+    if (phase === 'title') { view.menu(dt, innerWidth, innerHeight); return; }
+    view.fit($('stage').getBoundingClientRect(), innerWidth, innerHeight);
     if (paused && !net) { view.frame(s, 1, 0, true); return; }
     clock += dt; if (sayT && (sayT -= dt) <= 0) { sayT = 0; say(''); }
     let a = 1, go = clock > 1.3;
     if (net && net.q) { const o = net.step(dt, read); s = o.s; a = o.a; go = o.go; if (o.events.length) show(o.events); }
     if (phase === 'ready') { if (go) { phase = 'play'; say('はじめ！', false, 0.8, true); MB.sound.play('go'); MB.sound.music('battle'); } }
-    if (phase === 'title' || phase === 'play') {
+    if (phase === 'play') {
       if (!net) { acc += dt; while (acc >= R.DT && !s.over) { acc -= R.DT; tick(); } a = s.over ? 1 : acc / R.DT; }
-      if (phase === 'play') {
-        if (!s.over && !hurry && R.timeLeft(s) <= R.C.closeAt + 1.5) { hurry = true; say('壁が落ちてくる！', true, 2.4); MB.sound.play('hurry'); MB.sound.music('battle', true); }
-        hud(); if (s.over) { const now = view.last; if (now === 'go' && ending === 'slow') MB.sound.play('fly'); ending = now; if (!now) finish(); } // 決着の演出が終わってから、結果を出す
-      } else if (s.over) { if ((demo.wait = (demo.wait || 0) + dt) > 3) { demo.wait = 0; demo(); } }
+      if (!s.over && !hurry && R.timeLeft(s) <= R.C.closeAt + 1.5) { hurry = true; say('壁が落ちてくる！', true, 2.4); MB.sound.play('hurry'); MB.sound.music('battle', true); }
+      hud(); if (s.over) { const now = view.last; if (now === 'go' && ending === 'slow') MB.sound.play('fly'); ending = now; if (!now) finish(); } // 決着の演出が終わってから、結果を出す
     }
     if (phase === 'result' && clock > 3 && !net) round();
     view.frame(s, a, dt, phase === 'ready' || (phase === 'play' && s.t < 2.5));
@@ -184,20 +141,8 @@
     document.fonts?.load('40px MrTitle', '勝').catch(() => {}); // 大きい文字の字体を、使う前に読んでおく
     view = MB.v = await MB.view.create(THREE, $('view'), TOUCH);
     room = new MB.online.Room(app);
-    document.querySelector('[data-key=p1] .seg').innerHTML = INFO.map(c => `<button data-v="${c.id}" aria-label="${c.name}" title="${c.name}"><img alt="" src="${view.pics.chars[c.id]}"></button>`).join('');
-    if (MB.CONFIG.logo) { const i = new Image(); i.alt = 'ミスターボンバー'; i.onload = () => $('logo').replaceChildren(i); i.src = MB.CONFIG.logo; }
-    const on = (id, f) => { $(id).onclick = () => { $(id).blur(); MB.sound.play('ui'); f(); }; };
-    document.querySelectorAll('.row').forEach(row => row.addEventListener('click', e => {
-      const b = e.target.closest('button'), k = row.dataset.key; if (!b || b.disabled) return; set[k] = b.dataset.v; MB.sound.play('ui'); save();
-      if (page !== 'room') menu(); else if (k === 'p1') room.pick(b.dataset.v); else room.change(k, b.dataset.v);
-    }));
-    document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { b.blur(); MB.sound.play('ui'); open(b.dataset.go); }; });
-    on('back', back); on('make', make); on('enter', enter); on('visitgo', () => join(guest)); on('retry', () => invited(guest)); on('own', () => { open('online'); make(); });
-    on('invite', async () => { const b = $('invite'), text = await room.invite(TOUCH); if (!text) return; b.textContent = text; clearTimeout(on.t); on.t = setTimeout(() => { b.textContent = 'さそうリンクを送る'; }, 2500); });
-    const names = document.querySelectorAll('.yourname'); names.forEach(n => { n.value = set.name; n.oninput = () => { set.name = n.value; names.forEach(o => { if (o !== n) o.value = n.value; }); save(); }; });
-    document.querySelectorAll('input').forEach(n => n.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); n.blur(); if (n.id === 'code' && !$('enter').disabled) enter(); }));
-    $('start').onclick = () => { $('start').blur(); if (page === 'room') room.start(); else begin(); };
-    $('again').onclick = () => { $('again').blur(); if (paused) pause(false); else if (net) { room.quit(); open('room'); } else begin(); };
+    menu = new MB.menu.Menu({ set, save, room, view, begin, help, enter, touch: TOUCH, mute: () => mute() }); $('guide').innerHTML = KEYS;
+    $('again').onclick = () => { $('again').blur(); if (paused) pause(false); else if (net) { room.quit(); menu.roomPage(); } else begin(); };
     document.querySelectorAll('.help').forEach(b => { b.onclick = () => { b.blur(); MB.sound.play('ui'); help(); }; });
     $('itemsclose').onclick = () => $('items').close(); $('items').onclick = e => { if (e.target === $('items')) $('items').close(); }; // 外側を押しても閉じる
     $('home').onclick = leave; $('pause').onclick = () => { $('pause').blur(); pause(!paused); };
@@ -206,7 +151,7 @@
     MB.input.setup($('pad'), $('bomb'), $('act'));
     for (const n of ['pointerdown', 'keydown']) addEventListener(n, MB.sound.wake, true);
     addEventListener('keydown', e => {
-      if ($('items').open) return; if (body.dataset.mode !== 'play') { if (e.code === 'Escape' && !e.isComposing) back(); return; }
+      if ($('items').open) return; if (body.dataset.mode !== 'play') { menu.key(e); return; }
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) pause(!paused); return; }
       if (e.code === 'KeyM' && !e.repeat) { MB.sound.toggle(); mute(); return; }
       if ((paused || phase === 'end') && e.target.closest?.('button')) return; // ボタンを選んでいるときの Enter は、ボタンのもの
@@ -218,10 +163,10 @@
     MB.online.pump(() => { if (net && net.q && room.isHost) net.step(0.033, () => 0); });
     $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
     const code = new URLSearchParams(location.search).get('room'); // さそうリンクから来た
-    if (/^\d{6}$/.test(code || '')) invited(code); else open('title');
+    if (/^\d{6}$/.test(code || '')) menu.invited(code); else menu.title();
     requestAnimationFrame(loop);
   };
   MB.failed = e => { const d = document.createElement('div'); d.id = 'fail'; d.textContent = '3Dの部品を読みこめませんでした。インターネットにつながっているかを確かめて、ページを開き直してください。(' + (e && e.message) + ')'; body.append(d); };
   // 自動の確かめ用。画面の遊び方には使わない
-  MB.debug = { get state() { return { s, phase, wins, roster, paused, page }; }, get net() { return net; }, get room() { return room; }, set, begin, stage(o) { Object.assign(s, o); } };
+  MB.debug = { get state() { return { s, phase, wins, roster, paused, page: menu.name }; }, get net() { return net; }, get room() { return room; }, get menu() { return menu; }, set, begin, stage(o) { Object.assign(s, o); } };
 })(window);

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<!-- タイトルの1枚絵(images/title.webp、title-square.webp、title-tall.webp)を描く道具。ゲームのキャラや爆弾の形をそのまま使う。
+     サーバーで開いて ?tall を付けると縦長、?square を付けると正方形に近い絵。キャラの見た目を変えたら、開いた絵を保存し直す -->
+<html lang="ja"><meta charset="utf-8"><title>タイトルの絵を描く</title><style>body{margin:0;background:#222}canvas{max-width:100vw;max-height:100vh;display:block}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<canvas id="out"></canvas>
+<script src="../js/config.js"></script><script src="../js/rules.js"></script><script src="../js/characters.js"></script><script src="../js/models.js"></script>
+<script>
+import('three').then(T => {
+  const TALL = location.search.includes('tall'), SQUARE = location.search.includes('square'), W = TALL ? 1200 : SQUARE ? 1700 : 2400, H = TALL ? 2400 : SQUARE ? 1900 : 1350, out = document.getElementById('out'), x = out.getContext('2d'); out.width = W; out.height = H;
+  const rnd = MB.rules.rng(11), R = (a, b) => a + rnd() * (b - a), parts = MB.models.build(T);
+  const cx = W / 2, cy = H * (TALL ? 0.58 : SQUARE ? 0.62 : 0.6); // 爆発の中心。線も、飛んでくる物も、ここから手前へ向かう
+
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(TALL ? 62 : SQUARE ? 78 : 50, W / H, 0.05, 200), floor = new T.Group(), cast = new T.Group(); scene.add(floor, cast);
+  cam.position.set(0, 0.62, 6); cam.rotation.x = 0; cam.setViewOffset(W, H, 0, H / 2 - cy + (TALL ? -H * 0.03 : -H * 0.02), W, H);
+  scene.add(new T.HemisphereLight(0xfff4e2, 0xa08090, 2.3));
+  const key = new T.DirectionalLight(0xfff1d8, 2.7); key.position.set(-2, 5, 10); key.castShadow = true; key.shadow.mapSize.setScalar(4096); key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 }); scene.add(key);
+  for (const [px, c, i] of [[-6, 0xff7a1e, 4], [6, 0xff7a1e, 4]]) { const l = new T.DirectionalLight(c, i); l.position.set(px, 2.5, -7); scene.add(l); } // 爆発の照り返し
+
+  const flat = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mats = [0xb9ad8e, 0xd2c6a4].map(c => new T.MeshStandardMaterial({ color: c, roughness: 1 }));
+  for (let i = -14; i <= 14; i++) for (let k = -26; k <= 6; k++) { const m = new T.Mesh(flat, mats[(i + k + 60) % 2]); m.position.set(i, 0, k); m.receiveShadow = true; floor.add(m); }
+  const put = (to, name, [px, py, pz], [rx, ry, rz], k) => { const g = new T.Group(); for (const p of parts[name]) { const m = new T.Mesh(p.geometry, p.material); m.castShadow = m.receiveShadow = true; g.add(m); } g.position.set(px, py, pz); g.rotation.set(rx, ry, rz); g.scale.setScalar(k); to.add(g); return g; };
+  for (let k = 0; k < 9; k++) for (const s of [-1, 1]) { put(floor, k % 2 ? 'pillar' : 'soft', [s * (3.6 + (k % 3) * 0.12), 0, 2.4 - k * 1.5], [0, 0, 0], 1.25); if (k % 3 !== 1) put(floor, 'soft', [s * 5.1, 0, 2 - k * 1.5], [0, 0, 0], 1.25); }
+
+  // 走る・とびかかる姿勢。腕は [前, 開き]
+  const hero = (id, at, turn, size, p) => {
+    const c = MB.characters.create(T, id), b = c.bones; c.still(p.pose || 'idle', p.t || 0.6, 0);
+    b.torso.rotation.set(p.lean ?? 0.2, p.twist || 0, p.sway || 0); b.head.rotation.set(p.nod ?? -0.2, -(p.twist || 0) * 0.8, p.tilt || 0);
+    b.armL.rotation.set(-p.aL[0], 0, p.aL[1]); b.armR.rotation.set(-p.aR[0], 0, -p.aR[1]); b.legL.rotation.x = -p.lL; b.legR.rotation.x = -p.lR; b.footL.rotation.x = -0.2; b.footR.rotation.x = 0.35;
+    c.root.position.set(...at); c.root.rotation.set(p.pitch || 0, turn, p.roll || 0); c.root.scale.setScalar(size); cast.add(c.root); return c;
+  };
+  const fist = [1.62, 0.2], back = [-0.95, 0.5], up = [2.5, 0.35];
+  if (TALL) {
+    hero('mister', [-0.4, 0.02, 2.5], 0.2, 1, { aL: back, aR: fist, lL: 1.0, lR: -0.95, lean: 0.24, twist: 0.22, roll: 0.1, nod: -0.24 });
+    hero('mimi', [0.6, 0.42, 1.8], -0.22, 1, { aL: fist, aR: back, lL: -0.9, lR: 1.0, lean: 0.2, twist: -0.2, roll: -0.14, nod: -0.22 });
+    hero('gantetsu', [-1.02, 1.5, 0.2], 0.25, 1.05, { aL: up, aR: back, lL: 0.9, lR: -0.8, roll: 0.05 });
+    hero('zaur', [0.85, 2.2, -0.4], -0.25, 1.05, { aL: [0.6, 1.5], aR: [0.6, 1.5], lL: 0.7, lR: -0.6, roll: -0.12, lean: 0.1 });
+    put(cast, 'bomb', [0.27, -0.05, 3.6], [0.5, 0.5, -0.5], 0.5); put(cast, 'bomb', [-0.2, 2.35, 0.6], [0.4, 0, 0.5], 0.6);
+    put(cast, 'soft', [2.0, 3.2, -1.6], [0.7, 0.5, 0.6], 0.7); put(cast, 'soft', [-1.9, 3.9, -1.6], [0.4, 0.9, -0.5], 0.7); put(cast, 'itemFire', [-0.5, -0.4, 3.9], [0.35, 0.4, 0.35], 0.42);
+  } else {
+    hero('mister', [-1.12, 0.0, 2.75], 0.22, 1.02, { aL: back, aR: fist, lL: 1.0, lR: -0.95, lean: 0.24, twist: 0.24, roll: 0.12, nod: -0.22 });
+    hero('mimi', [1.12, 0.14, 2.75], -0.24, 1.02, { aL: fist, aR: back, lL: -0.9, lR: 1.0, lean: 0.22, twist: -0.24, roll: -0.12, nod: -0.22 });
+    hero('gantetsu', [-2.75, 0.3, 1.5], 0.36, 1.12, { aL: up, aR: back, lL: 0.9, lR: -0.8, roll: 0.08 });
+    hero('zaur', [2.75, 0.55, 1.5], -0.36, 1.12, { aL: [0.6, 1.5], aR: [0.6, 1.5], lL: 0.7, lR: -0.6, roll: -0.14, lean: 0.1 });
+    put(cast, 'bomb', [0.05, -0.02, 4.0], [0.5, 0.4, -0.45], 0.6); put(cast, 'bomb', [-1.95, 2.05, 1.2], [0.3, 0, 0.6], 0.6); put(cast, 'bomb', [-0.72, 0.45, 0.6], [0.3, 0, 0.4], 0.62);
+    put(cast, 'soft', [2.0, 2.1, 1.2], [0.7, 0.5, 0.6], 0.55); put(cast, 'soft', [-3.6, 2.4, 0], [0.4, 0.9, -0.5], 0.8); put(cast, 'soft', [3.9, 2.6, -0.4], [0.9, 0.2, 0.7], 0.8); put(cast, 'itemFire', [-1.25, -0.22, 4.1], [0.35, 0.35, 0.35], 0.42); put(cast, 'itemSpeed', [1.3, -0.2, 4.1], [0.4, -0.4, -0.35], 0.4);
+  }
+  const gl = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); gl.setPixelRatio(1); gl.setSize(W, H); gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
+  const shot = () => { gl.render(scene, cam); const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(gl.domElement, 0, 0); return c; };
+  const hide = on => cast.traverse(o => { if (o.isMesh) { o.material.colorWrite = !on; o.material.depthWrite = !on; } });
+  hide(true); const ground = shot(); hide(false); floor.visible = false; const front = shot();
+
+  // 爆発の空
+  const far = Math.hypot(W, H) * 0.62; let q = x.createRadialGradient(cx, cy, 0, cx, cy, far); for (const [s, c] of [[0, '#fffbe0'], [0.1, '#ffe684'], [0.24, '#ffab2e'], [0.42, '#ee5a1c'], [0.66, '#9c2440'], [1, '#2a1c52']]) q.addColorStop(s, c); x.fillStyle = q; x.fillRect(0, 0, W, H);
+  const wedge = (a, w, r0, r1, col) => { x.fillStyle = col; x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a - w) * r1, cy + Math.sin(a - w) * r1); x.lineTo(cx + Math.cos(a + w) * r1, cy + Math.sin(a + w) * r1); x.fill(); };
+  for (let i = 0; i < 90; i++) wedge(R(0, 6.283), R(0.004, 0.026), far * R(0.12, 0.45), far * 1.4, rnd() < 0.55 ? `rgba(255,236,170,${R(0.1, 0.34)})` : `rgba(70,16,60,${R(0.1, 0.3)})`);
+  // もこもこの火の玉: 暗いふち → 赤 → だいだい → 白
+  const u = Math.min(W, H) / 1350, ball = (px, py, r, col, soft = 0.7) => { const b = x.createRadialGradient(px - r * 0.2, py - r * 0.25, 0, px, py, r); b.addColorStop(0, col); b.addColorStop(soft, col); b.addColorStop(1, col + '00'); x.fillStyle = b; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); };
+  const by = cy - 30 * u, wide = TALL ? 1 : 1.35;
+  for (const [n, d, r, col, soft] of [[30, 500, 150, '#5b1c3a', 0.72], [30, 455, 145, '#c5301a', 0.75], [30, 385, 140, '#f36a16', 0.72], [26, 300, 135, '#ffa726', 0.66], [20, 210, 130, '#ffdc5e', 0.55], [12, 110, 140, '#fff7d0', 0.4]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283 + R(-0.1, 0.1), k = R(0.82, 1.08); ball(cx + Math.cos(a) * d * u * k * wide, by + Math.sin(a) * d * u * k, r * u * R(0.75, 1.15), col, soft); }
+  // 床: 中心から外へ流れるようにぶらす
+  const blur = document.createElement('canvas'); blur.width = W; blur.height = H; const bx = blur.getContext('2d'); for (let i = 0; i < 22; i++) { const s = 1 + i * 0.0045; bx.globalAlpha = 1 / (i + 1); bx.drawImage(ground, cx - cx * s, cy - cy * s, W * s, H * s); }
+  x.drawImage(blur, 0, 0); q = x.createRadialGradient(cx, cy, 0, cx, cy, far * 0.8); q.addColorStop(0, 'rgba(255,190,70,.85)'); q.addColorStop(0.3, 'rgba(255,130,40,.4)'); q.addColorStop(1, 'rgba(60,20,70,.42)'); x.globalCompositeOperation = 'source-atop'; x.fillStyle = q; x.globalAlpha = 0.8; x.fillRect(0, cy, W, H - cy); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  x.save(); x.translate(cx, cy + 16 * u); x.scale(1, 0.13); ball(0, 0, W * (TALL ? 0.8 : 0.52), '#ffc65a', 0.1); ball(0, 0, W * 0.3, '#fff3c4', 0.1); x.restore();
+  // 後ろの火の粉 → キャラ → 手前の火の粉
+  const sparks = (n, a, b, w) => { x.globalCompositeOperation = 'lighter'; x.lineCap = 'round'; for (let i = 0; i < n; i++) { const t = R(0, 6.283), r = far * R(a, b), l = far * R(0.015, 0.075); x.lineWidth = u * R(1.5, w); x.strokeStyle = ['#ffd36a', '#ff9a30', '#fff1c0'][i % 3]; x.globalAlpha = R(0.5, 1); x.beginPath(); x.moveTo(cx + Math.cos(t) * r, cy + Math.sin(t) * r); x.lineTo(cx + Math.cos(t) * (r + l), cy + Math.sin(t) * (r + l)); x.stroke(); } x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; };
+  sparks(150, 0.2, 0.9, 6);
+  // キャラのうしろに、外へ流れる残像をうすく引く
+  for (let i = 10; i > 0; i--) { const s = 1 - i * 0.011; x.globalAlpha = 0.07; x.drawImage(front, cx - cx * s, cy - cy * s, W * s, H * s); } x.globalAlpha = 1; x.drawImage(front, 0, 0);
+  // 導火線の火花
+  const v = new T.Vector3(); cast.children.forEach(g => { if (g.isGroup && g.children.length === parts.bomb.length && g.children[0].geometry === parts.bomb[0].geometry) { v.set(0.29, 0.93, 0.02).applyMatrix4(g.matrixWorld); const z = v.clone().applyMatrix4(cam.matrixWorldInverse).z; v.project(cam); const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * H, r = H * 0.16 * g.scale.x / -z * 1.6; x.globalCompositeOperation = 'lighter'; ball(px, py, r * 1.3, '#ff7a18', 0.02); ball(px, py, r * 0.6, '#ffe9a0', 0.2); x.strokeStyle = '#ffe08a'; for (let i = 0; i < 16; i++) { const a = R(0, 6.283), l = r * R(0.6, 1.9); x.lineWidth = u * R(2, 6); x.beginPath(); x.moveTo(px + Math.cos(a) * r * 0.3, py + Math.sin(a) * r * 0.3); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); } x.globalCompositeOperation = 'source-over'; } });
+  sparks(40, 0.72, 1.05, 11);
+  q = x.createRadialGradient(cx, cy, far * 0.5, cx, cy, far * 1.02); q.addColorStop(0, 'rgba(20,10,40,0)'); q.addColorStop(1, 'rgba(20,10,40,.55)'); x.fillStyle = q; x.fillRect(0, 0, W, H);
+  window.done = true;
+});
+</script></html>

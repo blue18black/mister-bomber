@@ -12,6 +12,7 @@
 <link rel="icon" href="images/app/192.png"><link rel="apple-touch-icon" href="images/app/apple.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ミスターボンバー">
 <style>html{background:#7f9c9b}</style>
+<link rel="preload" as="image" href="images/title.webp" media="(min-aspect-ratio: 1251/1000)"><link rel="preload" as="image" href="images/title-square.webp" media="(min-aspect-ratio: 626/1000) and (max-aspect-ratio: 5/4)"><link rel="preload" as="image" href="images/title-tall.webp" media="(max-aspect-ratio: 5/8)">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -19,44 +20,6 @@
 <canvas id="view" aria-label="ゲームのステージ"></canvas>
 <div id="app">
   <div id="stage"><div id="banner" role="status" aria-live="polite"></div></div>
-
-  <div id="front">
-    <h1 id="logo">ミスターボンバー</h1>
-    <nav id="modes"><button class="main" data-go="solo">ひとりであそぶ</button><button class="main" data-go="online">オンライン</button><button class="help">アイテム説明</button></nav>
-  </div>
-
-  <section id="menu" aria-labelledby="where">
-    <header><button id="back" aria-label="もどる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button><h2 id="where"></h2></header>
-    <div id="body">
-      <div id="lobby">
-        <label class="line"><span>なまえ</span><input class="yourname" maxlength="8" placeholder="プレイヤー" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
-        <div class="line"><span>はじめる人</span><button id="make" class="main">部屋をつくる</button></div>
-        <div class="line"><span>さそわれた人</span><input id="code" maxlength="6" inputmode="numeric" placeholder="6けたの番号" aria-label="部屋の番号" autocomplete="off" spellcheck="false"><button id="enter" class="main">部屋に入る</button></div>
-      </div>
-      <div id="visit">
-        <p class="lead">一緒に遊ぼう!</p><p id="found" role="status"></p>
-        <label class="line"><span>なまえ</span><input class="yourname" maxlength="8" placeholder="プレイヤー" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
-        <button id="visitgo" class="main">部屋に入る</button>
-      </div>
-      <div id="missing" role="alert">
-        <p class="lead">部屋が見つかりませんでした</p><p>友だちが部屋を閉じたみたいです。<br>新しいリンクを送ってもらうか、自分で部屋をつくって遊ぼう!</p>
-        <button id="own" class="main">自分で部屋をつくる</button><button id="retry">もう一度さがす</button>
-      </div>
-      <div id="party"><ul id="seats"></ul><button id="invite">さそうリンクを送る</button></div>
-      <div id="plan">
-        <div id="form">
-          <div class="row faces" data-key="p1"><span>キャラ</span><div class="seg"></div></div>
-          <div class="row" data-key="cpu"><span>コンピューター</span><div class="seg"><button data-v="1">1人</button><button data-v="2">2人</button><button data-v="3">3人</button></div></div>
-          <div class="row" data-key="fill"><span>あいた席</span><div class="seg"><button data-v="1">CPU</button><button data-v="0">なし</button></div></div>
-          <div class="row" data-key="level"><span>CPUの強さ</span><div class="seg"><button data-v="weak">弱い</button><button data-v="normal">ふつう</button><button data-v="strong">強い</button></div></div>
-          <div class="row" data-key="goal"><span>先取</span><div class="seg"><button data-v="1">1本</button><button data-v="2">2本</button><button data-v="3">3本</button><button data-v="5">5本</button></div></div>
-        </div>
-        <button id="start" class="main">はじめる</button>
-        <p id="keys"></p>
-      </div>
-      <p id="note" role="status"></p>
-    </div>
-  </section>
 
   <div id="players"></div>
   <div id="top">
@@ -73,18 +36,21 @@
     <circle class="base" r="96"/><circle class="well" r="74"/><g class="knob"><circle r="50"/><circle class="dish" r="35"/></g></svg></div>
   <div id="bombzone"><button id="act" aria-label="パンチ・キックを止める"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 30q0-15 17-15t18 14q1 11-6 15v5H22v-6q-8-3-8-13z"/><path class="cut" d="M15 33q9 3 13-3M22 50h21"/></svg></button><button id="bomb" aria-label="爆弾を置く"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="29" cy="38" r="17"/><path d="M38 20l6 6 4-4-6-6z"/><path class="line" d="M45 19q4-7 11-4"/></svg></button></div>
 </div>
+<div id="menu" hidden></div>
 <dialog id="items" aria-labelledby="itemsname"><h2 id="itemsname">アイテム説明</h2><ul></ul><button id="itemsclose" class="main">とじる</button></dialog>
 <script src="js/config.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/models.js"></script>
+<script src="js/show.js"></script>
 <script src="js/view.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/input.js"></script>
 <script src="js/net.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/online.js"></script>
+<script src="js/menu.js"></script>
 <script src="js/main.js"></script>
 <script type="module">
 // three.js だけは外から読む。読めなかったときは、理由を画面に出す
@@ -95,7 +61,7 @@ import('three').then(MB.start).catch(e => { console.error(e); MB.failed(e); });
    LINE などのアプリの中で開いた画面では、表示が乱れることがあるので使わない。iPhone の Safari は対応していないことがある */
 if (!/\bLine\/|FBAN|FBAV|Instagram|Twitter|; wv\)/i.test(navigator.userAgent) && document.documentElement.requestFullscreen && matchMedia('(pointer:coarse)').matches) {
   let first = true;
-  addEventListener('click', e => { if (document.fullscreenElement || matchMedia('(display-mode:fullscreen)').matches || !first && !e.target.closest?.('#start,#again')) return; first = false; document.documentElement.requestFullscreen({ navigationUI:'hide' }).catch(() => {}); }, true);
+  addEventListener('click', e => { if (document.fullscreenElement || matchMedia('(display-mode:fullscreen)').matches || !first && !e.target.closest?.('.start,#again')) return; first = false; document.documentElement.requestFullscreen({ navigationUI:'hide' }).catch(() => {}); }, true);
 }
 if ('serviceWorker' in navigator && isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).catch(e => console.warn('ダウンロードの準備ができませんでした', e));
 </script>
