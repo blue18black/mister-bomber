@@ -1,10 +1,10 @@
 // アプリとして入れたときの裏方。一度読んだファイルを端末に残し、電波がないときはそれで動かす。
 // つながっているときは必ず新しいファイルを使う。古い物を先に出すと、更新の途中で新旧が混ざって壊れるため。
-const NAME = 'mrbomber', STORE = NAME + '-1';
+const NAME = 'mrbomber', STORE = NAME + '-2';
 // 中身が変わらない外の部品(3Dと文字)。残してあれば、そのまま使う
 const FIXED = /^https:\/\/(cdn\.jsdelivr\.net\/npm\/three@|fonts\.gstatic\.com\/)/, OUTSIDE = /^https:\/\/fonts\.googleapis\.com\//;
 const THREE = 'https://cdn.jsdelivr.net/npm/three@0.170.0/'; // index.html の importmap と同じ版にする
-const CORE = ['./', 'css/style.css', 'fonts/title.woff2', 'js/config.js', 'js/rules.js', 'js/ai.js', 'js/characters.js', 'js/models.js', 'js/view.js', 'js/sound.js', 'js/input.js', 'js/main.js', 'manifest.webmanifest', 'images/logo.webp', 'images/app/192.png',
+const CORE = ['./', 'css/style.css', 'fonts/title.woff2', 'js/config.js', 'js/rules.js', 'js/ai.js', 'js/characters.js', 'js/models.js', 'js/view.js', 'js/sound.js', 'js/input.js', 'js/net.js', 'js/sync.js', 'js/online.js', 'js/vendor/peerjs.min.js', 'js/main.js', 'manifest.webmanifest', 'images/logo.webp', 'images/app/192.png',
   ...['build/three.module.min'].map((f) => `${THREE}${f}.js`)];
 
 const keyOf = (href) => { const u = new URL(href, self.registration.scope); return u.origin === location.origin ? u.origin + u.pathname : u.href; }; // ?v= などが付いていても、同じファイル

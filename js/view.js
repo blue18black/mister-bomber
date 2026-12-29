@@ -4,7 +4,7 @@
   const MB = g.MB = g.MB || {};
   const R = MB.rules, { W, H, C, DIRS, idx } = R;
   const YAW = [Math.PI / 2, -Math.PI / 2, 0, Math.PI], CX = (W - 1) / 2, CZ = (H - 1) / 2;
-  const TILT = 61 * Math.PI / 180, FOV = 24;
+  const FOV = 24;
 
   async function create(THREE, canvas, light) {
     const M = MB.models, cfg = MB.CONFIG.glb;
@@ -260,7 +260,7 @@
       const key = [rect.left, rect.top, rect.width, rect.height, w, h, ratio].join(); if (key === size || !w || !h) return; size = key;
       renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
       camera.aspect = w / h; camera.clearViewOffset();
-      const look = new THREE.Vector3(CX, 0, CZ), v = new THREE.Vector3();
+      const look = new THREE.Vector3(CX, 0, CZ), v = new THREE.Vector3(), TILT = (h > w ? 67 : 61) * Math.PI / 180; // 見下ろす角度。縦長の画面では少し立てて、盤面を大きく見せる
       const measure = d => { camera.position.set(CX, Math.sin(TILT) * d, CZ + Math.cos(TILT) * d); camera.lookAt(look); camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
         const b = [9e9, 9e9, -9e9, -9e9]; for (const p of pts) { v.copy(p).project(camera); const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; };
       let lo = 12, hi = 400; for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2, b = measure(m); if (b[2] - b[0] > rect.width || b[3] - b[1] > rect.height) lo = m; else hi = m; }
@@ -288,17 +288,20 @@
   function rounded(THREE, w, r) {
     const s = new THREE.Shape(), h = w / 2; s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h); s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return s;
   }
-  // 頭の上の「1P」など
+  // 頭の上の名前
   function label(THREE, text, color) {
+    const font = n => `700 ${n}px "BIZ UDPGothic","Hiragino Kaku Gothic ProN",sans-serif`, ruler = document.createElement('canvas').getContext('2d'); ruler.font = font(44);
+    const long = ruler.measureText(text).width, w = Math.round(Math.max(192, Math.min(320, long + 40))), px = Math.min(44, 44 * (w - 36) / long), m = w / 2;
     const draw = below => { // below: 足もとに出すとき用に、とがった先を上へ向ける
-      const c = document.createElement('canvas'); c.width = 192; c.height = 96; const x = c.getContext('2d'), y = below ? 22 : 0, tip = below ? [28, 4] : [68, 92];
-      x.fillStyle = '#' + new THREE.Color(color).getHexString(); x.beginPath(); x.roundRect(8, 4 + y, 176, 66, 18); x.fill(); x.beginPath(); x.moveTo(78, tip[0]); x.lineTo(114, tip[0]); x.lineTo(96, tip[1]); x.fill();
-      x.fillStyle = '#fff'; x.font = '700 44px "BIZ UDPGothic","Hiragino Kaku Gothic ProN",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 96, 39 + y);
+      const c = document.createElement('canvas'); c.width = w; c.height = 96; const x = c.getContext('2d'), y = below ? 22 : 0, tip = below ? [28, 4] : [68, 92];
+      x.fillStyle = '#' + new THREE.Color(color).getHexString(); x.beginPath(); x.roundRect(8, 4 + y, w - 16, 66, 18); x.fill(); x.beginPath(); x.moveTo(m - 18, tip[0]); x.lineTo(m + 18, tip[0]); x.lineTo(m, tip[1]); x.fill();
+      x.fillStyle = '#fff'; x.font = font(px); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, m, 39 + y);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     };
-    const maps = [draw(false), draw(true)], s = new THREE.Sprite(new THREE.SpriteMaterial({ map: maps[0], depthTest: false })); s.scale.set(1.5, 0.75, 1); s.renderOrder = 9;
+    const maps = [draw(false), draw(true)], s = new THREE.Sprite(new THREE.SpriteMaterial({ map: maps[0], depthTest: false })); s.scale.set(1.5 * w / 192, 0.75, 1); s.renderOrder = 9;
     // 奥の段では、頭の上だと画面の外に切れるので、足もとに出す
-    s.place = (x, z) => { const low = z < 2; s.material.map = maps[+low]; if (low) s.position.set(x, 0, z + 1); else s.position.set(x, 2.35, z); };
+    const half = s.scale.x / 2; // 長い名前が、画面の横に切れないようにする
+    s.place = (x, z) => { x = Math.max(half - 1.1, Math.min(W + 0.1 - half, x)); const low = z < 2; s.material.map = maps[+low]; if (low) s.position.set(x, 0, z + 1); else s.position.set(x, 2.35, z); };
     s.free = () => { maps.forEach(m => m.dispose()); s.material.dispose(); };
     return s;
   }

@@ -3,6 +3,7 @@
 (function (g) {
   const MB = g.MB = g.MB || {};
   MB.CONFIG = {
+    site: 'https://blue18black.github.io/Bomberman/', // 公開している場所。index.html を直接開いているときの、さそうリンクに使う
     logo: 'images/logo.webp', // 空にすると、文字の題名になる
     glb: {
       // 正面は +z(手前)、足の裏が原点。大きさは自動で合わせる。

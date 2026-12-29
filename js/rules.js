@@ -27,7 +27,9 @@
   // 種をきめれば毎回同じになる乱数
   function rng(seed) {
     let a = seed >>> 0;
-    return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const next = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    next.now = () => a >>> 0; // 途中の状態。rng(next.now()) で、続きから同じ数が出る
+    return next;
   }
   function shuffle(a, r) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
@@ -184,6 +186,7 @@
 
   // 取ったアイテムを、空いているマスにばらまく
   function scatter(s, p, max) {
+    if (s.guess) return; // オンラインの先読みでは、やられた・ばらまいたを決めない
     const free = [];
     for (let i = 0; i < W * H; i++) if (!s.tiles[i] && !s.items[i] && !s.flames[i] && !bombAt(s, i) && s.crush[i] - s.t > 1 && !s.players.some(q => q.alive && cellOf(q) === i)) free.push(i);
     shuffle(free, s.rand); shuffle(p.got, s.rand);
@@ -230,7 +233,7 @@
     s.bombs = s.bombs.filter(b => !done.has(b));
   }
 
-  function die(s, p, how) { if (!p.alive) return; p.alive = false; p.moving = false; p.diedAt = s.t; p.sick = null;
+  function die(s, p, how) { if (!p.alive || s.guess) return; p.alive = false; p.moving = false; p.diedAt = s.t; p.sick = null;
     if (p.carry) { const b = p.carry; p.carry = null; fly(s, b, Math.round(p.x), Math.round(p.y), p.dir); }
     scatter(s, p, 99); s.events.push({ type: 'die', player: p.id, how }); }
 
