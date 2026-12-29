@@ -3,7 +3,7 @@
 (function (g) {
   const MB = g.MB = g.MB || {};
   MB.CONFIG = {
-    site: 'https://blue18black.github.io/Bomberman/', // 公開している場所。index.html を直接開いているときの、さそうリンクに使う
+    site: 'https://blue18black.github.io/mister-bomber/', // 公開している場所。index.html を直接開いているときの、さそうリンクに使う
     logo: 'images/logo.webp', // 空にすると、文字の題名になる
     glb: {
       // キャラは、書かなければ models/名前.js を使う。別のファイルにするときだけ書く(例: owabi: 'models/new.glb')
