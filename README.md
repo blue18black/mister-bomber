@@ -84,7 +84,7 @@ https://blue18black.github.io/Bomberman/
 | `js/menu.js`、`js/show.js` | タイトルから対戦までの画面と、その後ろの絵 |
 | `js/main.js` | 対戦の進行 |
 | `js/online.js`、`js/sync.js`、`js/net.js` | オンラインの部屋と進行、試合中の同期、通信 |
-| `join/`、`js/join.js` | さそうリンクの入口。リンクに出る絵は `images/invite.jpg` |
+| `join/`、`js/join.js` | さそうリンクの入口。リンクに出る絵は、ゲームのリンクと同じ `images/share.jpg` |
 | `js/vendor/` | PeerJS（MIT ライセンス） |
 
 ```
