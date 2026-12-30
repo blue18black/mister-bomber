@@ -3,7 +3,7 @@
 (function (g) {
   'use strict';
   const MB = g.MB = g.MB || {};
-  const KEYS = { KeyD: 0, KeyA: 1, KeyS: 2, KeyW: 3, ArrowRight: 0, ArrowLeft: 1, ArrowDown: 2, ArrowUp: 3, Space: 'b', KeyF: 'b', Enter: 'b', NumpadEnter: 'b', KeyE: 'a', KeyG: 'a', Slash: 'a', Period: 'a', Numpad0: 'a' };
+  const KEYS = { KeyD: 0, KeyA: 1, KeyS: 2, KeyW: 3, ArrowRight: 0, ArrowLeft: 1, ArrowDown: 2, ArrowUp: 3, Space: 'b', KeyF: 'b', Enter: 'b', NumpadEnter: 'b', KeyJ: 'a', KeyG: 'a', Slash: 'a', Period: 'a', Numpad0: 'a' };
   const down = new Set();
   let held = [], touch = [], drop = false, act = false;
 

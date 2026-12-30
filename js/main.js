@@ -14,7 +14,7 @@
   const SICK = { slow: '足が遅い', fast: '速すぎる', nobomb: '置けない', auto: '勝手に置く', weak: '火力が1', short: 'すぐ爆発', reverse: '向きが逆' }, SHOW = ['bomb', 'fire', 'speed', 'kick', 'punch', 'glove'], ONCE = { kick: 1, punch: 1, glove: 1 };
   const seed = () => Math.floor(Math.random() * 2 ** 31);
 
-  const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> E（パンチなど）<br><b>一時停止</b> P';
+  const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> J（パンチなど）<br><b>一時停止</b> P（Enter で再開）';
   /* 対戦からメニューへ移る */
   function enter() {
     if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; MB.sound.quiet(false); body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear();
@@ -179,6 +179,7 @@
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) pause(!paused); return; }
       if (e.code === 'KeyM' && !e.repeat) { MB.sound.toggle(); return; }
       const side = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code]; if (paused && side && e.target.adjust) { e.preventDefault(); e.target.adjust(side); return; } // 一時停止中の音量
+      if (paused && (e.code === 'Enter' || e.code === 'NumpadEnter') && (e.target.adjust || !e.target.closest?.('button'))) { e.preventDefault(); if (!e.repeat) pause(false); return; } // Enter で再開(音量を押したあとも)
       if ((paused || phase === 'end') && e.target.closest?.('button')) return; // ボタンを選んでいるときの Enter は、ボタンのもの
       if (MB.input.key(e, true)) e.preventDefault();
     });
