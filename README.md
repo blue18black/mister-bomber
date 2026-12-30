@@ -2,7 +2,9 @@
 
 <img src="images/app/192.png" width="96" alt="ミスターボンバー のアイコン">
 
-https://mister-bomber.pages.dev/
+Cloudflare: https://mister-bomber.pages.dev/
+
+GitHub: https://blue18black.github.io/mister-bomber/
 
 箱をこわしてアイテムを集め、相手を爆風に巻き込んで、最後の1人をめざす3Dアクションゲームです。three.js と素の JavaScript だけで作っていて、ビルドは不要です。
 
