@@ -2,7 +2,7 @@
 
 <img src="images/app/192.png" width="96" alt="ミスターボンバー のアイコン">
 
-https://blue18black.github.io/mister-bomber/
+https://mister-bomber.pages.dev/
 
 箱をこわしてアイテムを集め、相手を爆風に巻き込んで、最後の1人をめざす3Dアクションゲームです。three.js と素の JavaScript だけで作っていて、ビルドは不要です。
 
@@ -65,7 +65,7 @@ https://blue18black.github.io/mister-bomber/
 
 ## ダウンロードして遊ぶ
 
-[公開ページ](https://blue18black.github.io/mister-bomber/)を開き、ブラウザのメニューの「ホーム画面に追加」や「アプリをインストール」で、スマホやパソコンに入れられます。中身はブラウザ版と同じで、全画面で開きます。電波があるときに一度開いておくと、電波がないときも「ひとりであそぶ」で遊べます。電波がないときの相手は、はじめの4体と、一度使ったキャラから選ばれます。
+[公開ページ](https://mister-bomber.pages.dev/)を開き、ブラウザのメニューの「ホーム画面に追加」や「アプリをインストール」で、スマホやパソコンに入れられます。中身はブラウザ版と同じで、全画面で開きます。電波があるときに一度開いておくと、電波がないときも「ひとりであそぶ」で遊べます。電波がないときの相手は、はじめの4体と、一度使ったキャラから選ばれます。
 
 ブラウザのまま遊ぶときも、スマホでは画面を押すと全画面になります（iPhone の Safari は対応していないことがあります。ホーム画面に追加してください）。
 
@@ -106,6 +106,7 @@ https://blue18black.github.io/mister-bomber/
 | `js/online.js`、`js/sync.js`、`js/net.js` | オンラインの部屋と進行、試合中の同期、通信 |
 | `join/`、`js/join.js` | さそうリンクの入口。リンクに出る絵は、ゲームのリンクと同じ `images/share.jpg` |
 | `js/vendor/` | PeerJS（MIT ライセンス） |
+| `_headers`、`404.html` | 公開先（Cloudflare Pages）での守りの設定と、ページがないときの画面 |
 
 ```
 node --test                      自動テスト
