@@ -14,7 +14,9 @@
   const SICK = { slow: '足が遅い', fast: '速すぎる', nobomb: '置けない', auto: '勝手に置く', weak: '火力が1', short: 'すぐ爆発', reverse: '向きが逆' }, SHOW = ['bomb', 'fire', 'speed', 'kick', 'punch', 'glove'], ONCE = { kick: 1, punch: 1, glove: 1 };
   const seed = () => Math.floor(Math.random() * 2 ** 31);
 
-  const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> J（パンチなど）<br><b>一時停止</b> P（Enter で再開）';
+  // 一時停止の画面に出す、操作方法
+  const HOW = TOUCH ? [['移動', '左のスライドパッド'], ['爆弾', '右の大きいボタン'], ['技', '右の小さいボタン']] : [['移動', '矢印キー / W A S D'], ['爆弾', 'スペース / Enter'], ['技', 'J / F（パンチなど）'], ['再開', 'Enter / P']];
+  const KEYS = '<b>移動</b> 矢印キー / W A S D<br><b>爆弾</b> スペース / Enter<br><b>技</b> J / F（パンチなど）<br><b>一時停止</b> P';
   /* 対戦からメニューへ移る */
   function enter() {
     if (body.dataset.mode === 'title') return; phase = 'title'; net = null; paused = false; MB.sound.quiet(false); body.dataset.mode = 'title'; body.classList.remove('paused', 'finished', 'net'); say(''); MB.input.clear();
@@ -165,7 +167,7 @@
     document.fonts?.load('40px MrTitle', '勝').catch(() => {}); // 大きい文字の字体を、使う前に読んでおく
     view = MB.v = await MB.view.create(THREE, $('view'), TOUCH);
     room = new MB.online.Room(app);
-    menu = new MB.menu.Menu({ set, save, room, view, begin, warm, help, enter, touch: TOUCH }); $('home').before(...MB.menu.volumes()); $('guide').innerHTML = KEYS;
+    menu = new MB.menu.Menu({ set, save, room, view, begin, warm, help, enter, touch: TOUCH }); $('home').before(...MB.menu.volumes()); $('guide').innerHTML = KEYS; $('how').innerHTML = HOW.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
     $('again').onclick = () => { $('again').blur(); if (paused) pause(false); else if (net) { room.quit(); menu.roomPage(); } else begin(); };
     document.querySelectorAll('.help').forEach(b => { b.onclick = () => { b.blur(); MB.sound.play('ui'); help(); }; });
     $('itemsclose').onclick = () => $('items').close(); $('items').onclick = e => { if (e.target === $('items')) $('items').close(); }; // 外側を押しても閉じる

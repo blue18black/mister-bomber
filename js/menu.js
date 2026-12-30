@@ -83,7 +83,7 @@
       const go = h('button.go.start', { onclick: () => { go.disabled = true; go.textContent = 'よみこみ中…'; this.app.begin(() => go.isConnected); } }, 'はじめる'), about = h('p.about', {}), tell = () => { about.textContent = MAPS.find(m => m.id === this.set.stage).text; }; tell();
       this.open('solo', { sub: 'ひとりであそぶ', title: 'つよさとルール', back: () => this.chars(), focus: go, look: ['pick', [this.set.p1]] },
         h('div.sheet', {}, this.choice('ステージ', 'stage', MAPS.map(m => [m.id, [MB.stage3d.thumb(m.id), h('span', {}, m.name)]]), tell), about, this.choice('つよさ', 'level', Object.entries(LEVEL)), this.choice('コンピューター', 'cpu', ['1', '2', '3'].map(v => [v, v + '人'])), this.choice('先取', 'goal', GOALS.map(v => [v, v + '本'])), go,
-          h('p.keys', {}, this.app.touch ? '左のスライドパッドで移動、右の大きいボタンで爆弾、小さいボタンで技' : '移動: 矢印 / WASD  爆弾: スペース  技: J  一時停止: P')));
+          h('p.keys', {}, this.app.touch ? '左のスライドパッドで移動、右の大きいボタンで爆弾、小さいボタンで技' : '移動: 矢印 / WASD  爆弾: スペース  技: J / F  一時停止: P')));
     }
 
     /* ---- オンライン: 部屋を作る、入る ---- */
